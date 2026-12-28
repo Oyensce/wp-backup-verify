@@ -103,8 +103,8 @@ final class SqlRulesTest extends TestCase
         $this->assertRuleFires('SQL019', static fn(string $sql): string => $sql
             . "CREATE DEFINER=`root`@`localhost` VIEW `wp_view` AS SELECT 1;\n");
         $this->assertRuleFires('SQL020', static fn(string $sql): string => str_replace(
-            'meta_value longtext, PRIMARY KEY (meta_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\nCREATE TABLE `wp_comments`',
-            'meta_value longtext, PRIMARY KEY (meta_id), FOREIGN KEY (meta_id) REFERENCES `wp_ghost` (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\nCREATE TABLE `wp_comments`',
+            'meta_value longtext, PRIMARY KEY (meta_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;' . "\n" . 'CREATE TABLE `wp_comments`',
+            'meta_value longtext, PRIMARY KEY (meta_id), FOREIGN KEY (meta_id) REFERENCES `wp_ghost` (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;' . "\n" . 'CREATE TABLE `wp_comments`',
             $sql,
         ));
         $this->assertRuleFires('SQL021', static fn(string $sql): string => str_replace(
