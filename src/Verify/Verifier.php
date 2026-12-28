@@ -12,7 +12,8 @@ use Oyensce\WpBackupVerify\Archive\ZipReader;
 use Oyensce\WpBackupVerify\Discovery\BackupSet;
 use Oyensce\WpBackupVerify\Discovery\SetDiscovery;
 use Oyensce\WpBackupVerify\Format\UpdraftPlusFormat;
-use RuntimeException;
+use Oyensce\WpBackupVerify\Sql\DumpAnalyzer;
+use Oyensce\WpBackupVerify\Sql\SerializedCheck;
 
 /**
  * The verify level: reads archives, restores nothing, runs no backup code.
@@ -49,7 +50,7 @@ final class Verifier
         $this->setRules($report, $set, $scan, $context);
         $this->archiveRules($report, $context);
         $this->securityRules($report, $context);
-        $this->databaseRules($report, $context);
+        $context['sql'] = $this->databaseRules($report, $context);
         $report->notChecked('whether the restored site runs: that is what the drill level tests');
         $report->notChecked('plugin and theme code quality, malware, and data correctness inside rows');
         if (($this->options['profile'] ?? 'standard') === 'quick') {
@@ -393,8 +394,11 @@ final class Verifier
         $report->notChecked('hardlink entries (SEC004): zip archives do not carry hardlinks; tar files are checked when present');
     }
 
-    /** @param array<string, mixed> $context */
-    private function databaseRules(CheckReport $report, array $context): void
+    /**
+     * @param array<string, mixed> $context
+     * @return array<string, mixed> dump analysis for later rule domains
+     */
+    private function databaseRules(CheckReport $report, array $context): array
     {
         /** @var BackupSet $set */
         $set = $context['set'];
@@ -402,24 +406,24 @@ final class Verifier
         if ($file === null) {
             $report->notChecked('database dump content: the db component is missing');
 
-            return;
+            return [];
         }
         if (str_ends_with($file, '.crypt')) {
             $this->emit($report, 'ARC010', Status::Unknown, 'database is encrypted by UpdraftPlus; it cannot be verified without the key');
             $report->notChecked('database dump content: encrypted');
 
-            return;
+            return [];
         }
-        $inspector = new SqlDumpInspector();
+        $analyzer = new DumpAnalyzer();
         try {
             if (str_ends_with($file, '.gz')) {
                 if (self::magic($file) !== 'gzip') {
                     $this->emit($report, 'ARC014', Status::Fail, basename($file) . ' is named .gz but does not start with a gzip header');
 
-                    return;
+                    return [];
                 }
-                GzipReader::stream($file, static function (string $chunk) use ($inspector): void {
-                    $inspector->feed($chunk);
+                GzipReader::stream($file, static function (string $chunk) use ($analyzer): void {
+                    $analyzer->feed($chunk);
                 });
                 $this->emit($report, 'ARC005', Status::Pass, 'database gzip trailer matches the data');
             } else {
@@ -435,7 +439,7 @@ final class Verifier
                     if ($chunk === '') {
                         break;
                     }
-                    $inspector->feed($chunk);
+                    $analyzer->feed($chunk);
                 }
                 fclose($handle);
                 $report->notChecked('gzip trailer (ARC005): the dump is not gzipped');
@@ -443,24 +447,10 @@ final class Verifier
         } catch (ArchiveException $e) {
             $this->emit($report, $e->ruleId, Status::Fail, $e->getMessage());
 
-            return;
+            return [];
         }
-        $result = $inspector->finish();
-        $this->emit(
-            $report,
-            'SQL001',
-            $result['bytes'] > 0 ? Status::Pass : Status::Fail,
-            $result['bytes'] > 0 ? round($result['bytes'] / 1048576, 2) . ' MiB of SQL read' : 'database dump is empty'
-        );
-        $this->emit($report, 'SQL002', $result['truncated'] ? Status::Fail : Status::Pass, $result['detail']);
-        $this->emit(
-            $report,
-            'SQL005',
-            $result['missingCoreTables'] === [] ? Status::Pass : Status::Fail,
-            $result['missingCoreTables'] === []
-                ? count($result['tables']) . ' tables, core WordPress tables present'
-                : 'core WordPress tables missing from dump: ' . implode(', ', $result['missingCoreTables'])
-        );
+        $sql = $analyzer->finish();
+        $this->sqlRules($report, $sql, $context);
         // UpdraftPlus free sets normally carry neither core nor wp-config;
         // absence is expected and must not block a PASS.
         if (!($context['wpConfigFound'] ?? false)) {
@@ -469,6 +459,258 @@ final class Verifier
         if (!($context['coreFound'] ?? false)) {
             $report->notChecked('WordPress core files: not in the set, which is normal for UpdraftPlus free backups');
         }
+
+        return $sql;
+    }
+
+    /**
+     * @param array<string, mixed> $sql
+     * @param array<string, mixed> $context
+     */
+    private function sqlRules(CheckReport $report, array $sql, array $context): void
+    {
+        $bytes = is_int($sql['bytes'] ?? null) ? $sql['bytes'] : 0;
+        $this->emit(
+            $report,
+            'SQL001',
+            $bytes > 0 ? Status::Pass : Status::Fail,
+            $bytes > 0 ? round($bytes / 1048576, 2) . ' MiB of SQL read' : 'database dump is empty'
+        );
+        $truncated = ($sql['truncated'] ?? false) === true;
+        $this->emit(
+            $report,
+            'SQL002',
+            $truncated ? Status::Fail : Status::Pass,
+            $truncated ? 'dump ends in the middle of a statement; the database part is incomplete'
+                : 'dump ends cleanly after a complete statement'
+        );
+        $unclosed = is_string($sql['unclosed'] ?? null) ? $sql['unclosed'] : '';
+        $this->emit(
+            $report,
+            'SQL003',
+            $unclosed === '' ? Status::Pass : Status::Fail,
+            $unclosed === '' ? 'strings and comments are closed' : 'dump ends inside an unclosed ' . $unclosed
+        );
+        $endMarker = ($sql['endMarker'] ?? false) === true;
+        $this->emit(
+            $report,
+            'SQL004',
+            $endMarker ? Status::Pass : Status::Fail,
+            $endMarker ? 'end-of-dump marker present' : 'no end-of-dump marker; the dump may be incomplete'
+        );
+        /** @var list<string> $missingCore */
+        $missingCore = $sql['missingCore'] ?? [];
+        /** @var list<string> $tables */
+        $tables = $sql['tables'] ?? [];
+        $this->emit(
+            $report,
+            'SQL005',
+            $missingCore === [] ? Status::Pass : Status::Fail,
+            $missingCore === [] ? count($tables) . ' tables, core WordPress tables present'
+                : 'core WordPress tables missing from dump: ' . implode(', ', $missingCore)
+        );
+        /** @var list<string> $prefixes */
+        $prefixes = $sql['prefixes'] ?? [];
+        $this->emit(
+            $report,
+            'SQL006',
+            count($prefixes) <= 1 ? Status::Pass : Status::Fail,
+            count($prefixes) <= 1 ? 'one table prefix' : 'mixed table prefixes: ' . implode(', ', $prefixes)
+        );
+        /** @var list<string> $insertWithoutCreate */
+        $insertWithoutCreate = $sql['insertWithoutCreate'] ?? [];
+        $this->emit(
+            $report,
+            'SQL007',
+            $insertWithoutCreate === [] ? Status::Pass : Status::Fail,
+            $insertWithoutCreate === [] ? 'every inserted table is created'
+                : 'inserts into tables never created: ' . implode(', ', $insertWithoutCreate)
+        );
+        /** @var list<string> $duplicateCreates */
+        $duplicateCreates = $sql['duplicateCreates'] ?? [];
+        $this->emit(
+            $report,
+            'SQL008',
+            $duplicateCreates === [] ? Status::Pass : Status::Fail,
+            $duplicateCreates === [] ? 'no table is created twice'
+                : 'tables created more than once: ' . implode(', ', $duplicateCreates)
+        );
+        $usersRows = is_int($sql['usersRows'] ?? null) ? $sql['usersRows'] : 0;
+        $this->emit(
+            $report,
+            'SQL009',
+            $usersRows > 0 ? Status::Pass : Status::Fail,
+            $usersRows > 0 ? $usersRows . ' user row(s) in the dump' : 'users table has no rows; nobody could log in'
+        );
+        $admin = ($sql['hasAdministrator'] ?? false) === true;
+        $this->emit(
+            $report,
+            'SQL010',
+            $admin ? Status::Pass : Status::Fail,
+            $admin ? 'an administrator account exists' : 'no administrator capability found in usermeta'
+        );
+        /** @var array<string, string> $options */
+        $options = $sql['options'] ?? [];
+        $missingUrl = array_values(array_filter(
+            ['siteurl', 'home'],
+            static fn(string $name): bool => !isset($options[$name]) || $options[$name] === ''
+        ));
+        $this->emit(
+            $report,
+            'SQL011',
+            $missingUrl === [] ? Status::Pass : Status::Fail,
+            $missingUrl === [] ? 'siteurl and home options present'
+                : 'missing site URL options: ' . implode(', ', $missingUrl)
+        );
+        $activePlugins = $options['active_plugins'] ?? null;
+        $activeOk = $activePlugins !== null && SerializedCheck::isValid($activePlugins);
+        $this->emit(
+            $report,
+            'SQL012',
+            $activeOk ? Status::Pass : Status::Fail,
+            $activePlugins === null ? 'active_plugins option is missing'
+                : ($activeOk ? 'active_plugins option is valid serialized data' : 'active_plugins option is damaged')
+        );
+        $serializedBroken = is_int($sql['serializedBroken'] ?? null) ? $sql['serializedBroken'] : 0;
+        $serializedChecked = is_int($sql['serializedChecked'] ?? null) ? $sql['serializedChecked'] : 0;
+        $this->emit(
+            $report,
+            'SQL013',
+            $serializedBroken === 0 ? Status::Pass : Status::Fail,
+            $serializedBroken === 0 ? $serializedChecked . ' serialized option value(s) valid'
+                : $serializedBroken . ' serialized option value(s) damaged'
+        );
+        /** @var list<string> $charsets */
+        $charsets = $sql['charsets'] ?? [];
+        $this->emit(
+            $report,
+            'SQL014',
+            count($charsets) <= 1 ? Status::Pass : Status::Fail,
+            count($charsets) <= 1 ? 'one character set' : 'mixed character sets: ' . implode(', ', $charsets)
+        );
+        /** @var list<string> $collations */
+        $collations = $sql['collations'] ?? [];
+        $knownCollations = ['utf8mb4_unicode_ci', 'utf8mb4_general_ci', 'utf8mb4_unicode_520_ci',
+            'utf8_general_ci', 'utf8_unicode_ci', 'latin1_swedish_ci', 'utf8mb4_bin', 'utf8_bin'];
+        $unknownCollations = array_values(array_diff($collations, $knownCollations));
+        $this->emit(
+            $report,
+            'SQL015',
+            $unknownCollations === [] ? Status::Pass : Status::Unknown,
+            $unknownCollations === [] ? 'collations are widely supported'
+                : 'collations that may need a newer database: ' . implode(', ', $unknownCollations)
+        );
+        $invalidUtf8 = is_int($sql['invalidUtf8Chunks'] ?? null) ? $sql['invalidUtf8Chunks'] : 0;
+        $this->emit(
+            $report,
+            'SQL016',
+            $invalidUtf8 === 0 ? Status::Pass : Status::Fail,
+            $invalidUtf8 === 0 ? 'dump is valid UTF-8' : 'dump contains invalid UTF-8 bytes'
+        );
+        $config = $this->options['config'] ?? [];
+        $packetLimit = is_int($config['maxPacketBytes'] ?? null) ? $config['maxPacketBytes'] : 67108864;
+        $maxStatement = is_int($sql['maxStatementBytes'] ?? null) ? $sql['maxStatementBytes'] : 0;
+        $this->emit(
+            $report,
+            'SQL017',
+            $maxStatement <= $packetLimit ? Status::Pass : Status::Fail,
+            'largest statement ' . number_format($maxStatement / 1048576, 2) . ' MiB, packet limit '
+                . number_format($packetLimit / 1048576, 0) . ' MiB'
+        );
+        /** @var list<string> $engines */
+        $engines = $sql['engines'] ?? [];
+        $badEngines = array_values(array_diff($engines, ['innodb', 'myisam']));
+        $this->emit(
+            $report,
+            'SQL018',
+            $badEngines === [] ? Status::Pass : Status::Fail,
+            $badEngines === [] ? 'storage engines are supported' : 'unsupported storage engines: ' . implode(', ', $badEngines)
+        );
+        /** @var list<string> $definers */
+        $definers = $sql['definers'] ?? [];
+        $this->emit(
+            $report,
+            'SQL019',
+            $definers === [] ? Status::Pass : Status::Fail,
+            $definers === [] ? 'no DEFINER clauses' : 'dump carries DEFINER clauses that need special privileges to restore'
+        );
+        /** @var list<string> $foreignKeys */
+        $foreignKeys = $sql['foreignKeys'] ?? [];
+        $missingFk = array_values(array_diff($foreignKeys, $tables));
+        $this->emit(
+            $report,
+            'SQL020',
+            $missingFk === [] ? Status::Pass : Status::Fail,
+            $missingFk === [] ? 'foreign keys point at tables in the dump'
+                : 'foreign keys point at missing tables: ' . implode(', ', $missingFk)
+        );
+        /** @var list<string> $collisions */
+        $collisions = $sql['autoIncrementCollisions'] ?? [];
+        $this->emit(
+            $report,
+            'SQL021',
+            $collisions === [] ? Status::Pass : Status::Fail,
+            $collisions === [] ? 'auto-increment values are ahead of inserted ids'
+                : 'auto-increment collides with inserted ids in: ' . implode(', ', $collisions)
+        );
+        /** @var list<string> $viewsTriggers */
+        $viewsTriggers = $sql['viewsTriggers'] ?? [];
+        $this->emit(
+            $report,
+            'SQL022',
+            $viewsTriggers === [] || $definers === [] ? Status::Pass : Status::Fail,
+            $viewsTriggers === [] ? 'no views or triggers in the dump'
+                : count($viewsTriggers) . ' view/trigger statement(s)' . ($definers === [] ? '' : ' with DEFINER clauses')
+        );
+        $multisite = ($sql['multisite'] ?? false) === true;
+        /** @var list<string> $multisiteMissing */
+        $multisiteMissing = $sql['multisiteMissing'] ?? [];
+        $this->emit(
+            $report,
+            'SQL023',
+            !$multisite || $multisiteMissing === [] ? Status::Pass : Status::Fail,
+            !$multisite ? 'single-site tables'
+                : ($multisiteMissing === [] ? 'multisite tables complete'
+                    : 'multisite tables missing: ' . implode(', ', $multisiteMissing))
+        );
+        $this->dbVersionRule($report, $options, $context);
+        /** @var list<string> $dangerous */
+        $dangerous = $sql['dangerous'] ?? [];
+        $this->emit(
+            $report,
+            'SQL025',
+            $dangerous === [] ? Status::Pass : Status::Fail,
+            $dangerous === [] ? 'no statements outside normal dump patterns'
+                : 'dangerous statements in dump: ' . implode(', ', array_unique($dangerous))
+        );
+    }
+
+    /**
+     * @param array<string, string> $options
+     * @param array<string, mixed> $context
+     */
+    private function dbVersionRule(CheckReport $report, array $options, array $context): void
+    {
+        /** @var array<string, string> $smallFiles */
+        $smallFiles = $context['smallFiles'] ?? [];
+        $coreDbVersion = null;
+        foreach ($smallFiles as $content) {
+            if (preg_match('/\$wp_db_version\s*=\s*(\d+)/', $content, $m) === 1) {
+                $coreDbVersion = $m[1];
+            }
+        }
+        $optionVersion = $options['db_version'] ?? null;
+        if ($coreDbVersion === null || $optionVersion === null) {
+            $report->notChecked('database version against core (SQL024): core version.php or db_version option not in the set');
+
+            return;
+        }
+        $this->emit(
+            $report,
+            'SQL024',
+            $coreDbVersion === $optionVersion ? Status::Pass : Status::Fail,
+            'core db version ' . $coreDbVersion . ', database db_version ' . $optionVersion
+        );
     }
 
     private function emit(CheckReport $report, string $ruleId, Status $status, string $evidence): void

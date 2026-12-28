@@ -23,3 +23,21 @@ as backup sets. Hardlinks cannot exist in zip; SEC004 applies to tar input.
 
 Not tested locally: a real UpdraftPlus set from a live site (dummy fixtures
 only, by design), archives near the size limits, and drill (unchanged in M1).
+
+## M2 database: SQL tokenizer and SQL001-SQL025
+
+Implemented: all of SQL001-SQL025. SQL024 only decides when core
+version.php is in the set; otherwise it is reported not checked.
+The analyzer streams statements with string and comment awareness and keeps
+only structure: table names, row counts, and the siteurl, home,
+active_plugins, template, stylesheet, and db_version options. Serialized
+values are validated by a parser, never unserialized. Packet limit defaults
+to 64 MiB and is configurable.
+
+Limits: row counting parses INSERT tuples; exotic literals count as rows but
+their values are not inspected. Invalid UTF-8 is detected per chunk, so a
+multi-byte character split across a chunk boundary can false-positive on
+very large dumps. Collations outside the known list report UNKNOWN.
+
+Not tested locally: dumps from real mysqldump or UpdraftPlus on a live site,
+and dumps larger than the statement cap.

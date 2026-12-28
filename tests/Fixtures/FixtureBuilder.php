@@ -18,26 +18,32 @@ final class FixtureBuilder
     public static function sqlDump(bool $truncated = false): string
     {
         $tables = ['options', 'users', 'usermeta', 'posts', 'postmeta', 'comments',
-            'commentmeta', 'terms', 'term_taxonomy', 'term_relationships', 'links'];
+            'commentmeta', 'terms', 'termmeta', 'term_taxonomy', 'term_relationships', 'links'];
         $sql = "-- dummy dump\n";
         // Columns must match the INSERTs below: the drill imports this
         // dump into a real MySQL, which rejects mismatched value counts.
         $columns = [
             'options' => 'option_id bigint NOT NULL, option_name varchar(191) NOT NULL, option_value longtext',
             'users' => 'ID bigint NOT NULL, user_login varchar(60) NOT NULL, user_pass varchar(255) NOT NULL',
-            'posts' => 'ID bigint NOT NULL, post_title text',
+            'usermeta' => 'umeta_id bigint NOT NULL, user_id bigint NOT NULL, meta_key varchar(255), meta_value longtext',
+            'posts' => 'ID bigint NOT NULL, post_title text, post_type varchar(20), guid varchar(255)',
         ];
         foreach ($tables as $table) {
-            $sql .= "CREATE TABLE `wp_{$table}` (" . ($columns[$table] ?? 'id bigint NOT NULL') . ");\n";
+            $sql .= "CREATE TABLE `wp_{$table}` (" . ($columns[$table] ?? 'id bigint NOT NULL')
+                . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n";
         }
-        $sql .= "INSERT INTO `wp_options` VALUES (1,'siteurl','http://dummy.example');\n";
+        $sql .= "INSERT INTO `wp_options` VALUES (1,'siteurl','http://dummy.example'),"
+            . "(2,'home','http://dummy.example'),"
+            . "(3,'active_plugins','a:1:{i:0;s:29:\"dummy-plugin/dummy-plugin.php\";}'),"
+            . "(4,'template','dummy-theme'),(5,'stylesheet','dummy-theme'),(6,'db_version','57155');\n";
         $sql .= "INSERT INTO `wp_users` VALUES (1,'dummy-admin','\$P\$dummyhashnotreal');\n";
-        $sql .= "INSERT INTO `wp_posts` VALUES (1,'Hello; it''s a dummy post');\n";
+        $sql .= "INSERT INTO `wp_usermeta` VALUES (1,1,'wp_capabilities','a:1:{s:13:\"administrator\";b:1;}');\n";
+        $sql .= "INSERT INTO `wp_posts` VALUES (1,'Hello; it''s a dummy post','post','http://dummy.example/?p=1');\n";
         if ($truncated) {
-            return $sql . "INSERT INTO `wp_posts` VALUES (2,'cut off in the mid";
+            return $sql . "INSERT INTO `wp_posts` VALUES (2,'cut off in the mid','post','x'";
         }
 
-        return $sql . "-- dump complete\n";
+        return $sql . "-- Dump completed on 2026-01-01\n";
     }
 
     /** Creates a healthy set in $folder and returns the folder. */
@@ -46,8 +52,11 @@ final class FixtureBuilder
         self::ensureFolder($folder);
         $prefix = $folder . '/' . self::PREFIX;
         file_put_contents($prefix . '-db.gz', gzencode(self::sqlDump()));
-        self::zip($prefix . '-plugins.zip', ['dummy-plugin/dummy-plugin.php' => "<?php // dummy\n"]);
-        self::zip($prefix . '-themes.zip', ['dummy-theme/style.css' => "/* dummy */\n"]);
+        self::zip($prefix . '-plugins.zip', ['dummy-plugin/dummy-plugin.php' =>
+            "<?php\n/**\n * Plugin Name: Dummy Plugin\n * Version: 1.0.0\n * Requires PHP: 8.0\n */\n"]);
+        self::zip($prefix . '-themes.zip', ['dummy-theme/style.css' =>
+            "/*\nTheme Name: Dummy Theme\nVersion: 1.0.0\n*/\nbody { color: #111; }\n",
+            'dummy-theme/index.php' => "<?php // dummy theme\n"]);
         self::zip($prefix . '-uploads.zip', ['2026/01/photo.txt' => "dummy upload\n"]);
         self::zip($prefix . '-others.zip', [
             'wp-config.php' => "<?php define('DB_PASSWORD', 'dummy-secret-value');\n",

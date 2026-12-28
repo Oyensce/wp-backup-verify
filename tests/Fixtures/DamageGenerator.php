@@ -181,6 +181,17 @@ final class DamageGenerator
         file_put_contents($folder . '/dummy.tar', substr(self::tarEntry('file.txt', '0', ''), 0, 200));
     }
 
+    /** Replace the dump with a mutated copy of the healthy one. */
+    public static function mutateSql(string $folder, callable $mutate): void
+    {
+        $sql = FixtureBuilder::sqlDump();
+        $mutated = $mutate($sql);
+        file_put_contents(
+            $folder . '/' . FixtureBuilder::PREFIX . '-db.gz',
+            gzencode(is_string($mutated) ? $mutated : $sql),
+        );
+    }
+
     private static function tarEntry(string $name, string $type, string $link): string
     {
         $header = str_pad($name, 100, "\0")

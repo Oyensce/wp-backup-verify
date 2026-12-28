@@ -60,29 +60,29 @@ Run `explain <ID>` for the full text of one rule.
 |---|---|---|---|
 | SQL001 | critical | yes | Database dump is empty |
 | SQL002 | critical | yes | Dump ends in the middle of a statement |
-| SQL003 | critical | no | String or comment is not closed |
-| SQL004 | warning | no | End-of-dump marker is missing |
+| SQL003 | critical | yes | String or comment is not closed |
+| SQL004 | warning | yes | End-of-dump marker is missing |
 | SQL005 | critical | yes | Core WordPress tables are missing |
-| SQL006 | critical | no | Table prefixes are mixed |
-| SQL007 | critical | no | Insert targets a table that is never created |
-| SQL008 | critical | no | Table is created more than once |
-| SQL009 | critical | no | Users table has no rows |
-| SQL010 | critical | no | No administrator account exists |
-| SQL011 | critical | no | Site URL options are missing |
-| SQL012 | critical | no | Active plugins option is damaged |
-| SQL013 | critical | no | Serialized data is damaged |
-| SQL014 | warning | no | Character sets are inconsistent |
-| SQL015 | critical | no | Collation needs a newer database |
-| SQL016 | warning | no | Dump contains invalid UTF-8 |
-| SQL017 | critical | no | Statement exceeds the packet limit |
-| SQL018 | critical | no | Storage engine is not supported |
-| SQL019 | critical | no | Definer needs special privileges |
-| SQL020 | critical | no | Foreign key points at a missing table |
-| SQL021 | critical | no | Auto-increment values collide |
-| SQL022 | critical | no | View or trigger is problematic |
-| SQL023 | critical | no | Multisite tables are incomplete |
-| SQL024 | critical | no | Database version does not match the core |
-| SQL025 | critical | no | Statement outside normal dump patterns |
+| SQL006 | critical | yes | Table prefixes are mixed |
+| SQL007 | critical | yes | Insert targets a table that is never created |
+| SQL008 | critical | yes | Table is created more than once |
+| SQL009 | critical | yes | Users table has no rows |
+| SQL010 | critical | yes | No administrator account exists |
+| SQL011 | critical | yes | Site URL options are missing |
+| SQL012 | critical | yes | Active plugins option is damaged |
+| SQL013 | critical | yes | Serialized data is damaged |
+| SQL014 | warning | yes | Character sets are inconsistent |
+| SQL015 | critical | yes | Collation needs a newer database |
+| SQL016 | warning | yes | Dump contains invalid UTF-8 |
+| SQL017 | critical | yes | Statement exceeds the packet limit |
+| SQL018 | critical | yes | Storage engine is not supported |
+| SQL019 | critical | yes | Definer needs special privileges |
+| SQL020 | critical | yes | Foreign key points at a missing table |
+| SQL021 | critical | yes | Auto-increment values collide |
+| SQL022 | critical | yes | View or trigger is problematic |
+| SQL023 | critical | yes | Multisite tables are incomplete |
+| SQL024 | critical | yes | Database version does not match the core |
+| SQL025 | critical | yes | Statement outside normal dump patterns |
 ## FILE
 
 | ID | Severity | Implemented | Rule |
