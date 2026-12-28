@@ -146,9 +146,11 @@ final class DockerDrill
     private function waitForDatabase(string $suffix): bool
     {
         for ($attempt = 0; $attempt < 60; $attempt++) {
+            // Ping alone passes against the temporary init server; a real
+            // query with the drill password proves the server is ready.
             $ping = $this->runner->run(
                 ['docker', 'exec', 'wp-backup-verify-db-' . $suffix, 'sh', '-c',
-                    'exec "$(command -v mysqladmin || command -v mariadb-admin)" ping -pdrill-only'],
+                    'exec "$(command -v mysql || command -v mariadb)" -pdrill-only -e "SELECT 1" wordpress'],
                 null,
                 15,
             );
