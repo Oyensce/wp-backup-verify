@@ -1,12 +1,29 @@
 # Architecture
 
-Core logic is separate from the command line interface.
+```text
+src/
+  Cli/         commands, options, exit codes
+  Discovery/   grouping a folder into backup sets
+  Format/      one adapter per backup plugin, behind BackupFormat
+  Archive/     streaming zip, gzip, and tar readers with hard limits
+  Sql/         streaming dump tokenizer and serialized-data parser
+  Rule/        the 103-rule catalog: ID, severity, remedy, explanation
+  Engine/      findings and severity
+  Verify/      gathering evidence and evaluating rules
+  Drill/       throwaway Docker restore and probes
+  Report/      text, JSON, HTML, and JUnit reporters
+  Config/      JSON config file
+```
 
-- `src/Cli` parses arguments and maps status to exit codes.
-- `src/Format` recognizes backup sets by file name. UpdraftPlus is the only verified format; foreign files are named so the report can say UNKNOWN with a reason.
-- `src/Archive` is a streaming ZIP reader with hard limits, plus entry safety checks. It exists because ext-zip is missing on some plain PHP installs and because untrusted archives need entry-count, size, ratio, and CRC control while inflating. Nothing is extracted during verify.
-- `src/Verify` runs the read-only checks and inspects the SQL dump as a stream, keeping table names and counts only.
-- `src/Drill` restores into Docker containers through an argument-list process runner, never a shell string. The command plan is a pure function so tests can assert the network and mount rules without Docker.
-- `src/Report` renders text and JSON from the same report object.
+PHP 8.3+, distributed as a PHAR with a plain stub (no
+`Phar::interceptFileFuncs`, so relative paths resolve from the working
+folder). The runtime has no third-party packages; development uses PHPUnit,
+PHPStan at level max, and PHP-CS-Fixer.
 
-Runtime dependencies: PHP 8.3 or newer, ext-json, ext-zlib. Nothing else.
+Archives and dumps are processed as streams with bounded memory. Evidence
+gathering keeps structure only: names, sizes, counts, and small header
+files. Row data, password hashes, and secrets never enter a report.
+
+Status aggregation: a FAIL at or above `--fail-on` severity decides FAIL,
+then UNKNOWN, then PASS. Info findings never decide. No deciding findings
+means UNKNOWN, never PASS.

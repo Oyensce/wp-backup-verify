@@ -25,6 +25,14 @@ final class DrillPlanTest extends TestCase
         self::assertStringNotContainsString('-v /:', $flat);
     }
 
+    public function testPlanSupportsMariaDbImage(): void
+    {
+        $plan = DockerDrill::plan('abc123', '/tmp/drill-work', 'mariadb:11.4');
+        $flat = implode(' ', array_map(static fn(array $command): string => implode(' ', $command), $plan));
+        self::assertStringContainsString('mariadb:11.4', $flat);
+        self::assertStringContainsString('MARIADB_ROOT_PASSWORD', $flat);
+    }
+
     public function testDrillWithoutDockerIsUnknown(): void
     {
         $folder = sys_get_temp_dir() . '/wp-backup-verify-fixture-' . bin2hex(random_bytes(4));

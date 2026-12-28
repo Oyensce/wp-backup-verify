@@ -1,0 +1,15 @@
+{
+  "profile": "standard",
+  "failOn": "warning",
+  "maxPacketBytes": 67108864,
+  "target": {
+    "phpVersion": "8.3",
+    "wordpressVersion": "6.8",
+    "mysqlVersion": "8.4",
+    "extensions": ["json", "zlib", "mysqli", "curl", "mbstring"],
+    "multisite": false,
+    "diskFreeBytes": 10737418240,
+    "memoryBytes": 268435456,
+    "siteUrl": "https://example.com"
+  }
+}
