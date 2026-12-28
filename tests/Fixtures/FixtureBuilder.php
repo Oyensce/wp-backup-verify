@@ -57,7 +57,9 @@ final class FixtureBuilder
             "<?php\n/**\n * Plugin Name: Dummy Plugin\n * Version: 1.0.0\n * Requires PHP: 8.0\n */\n"]);
         self::zip($prefix . '-themes.zip', ['dummy-theme/style.css' =>
             "/*\nTheme Name: Dummy Theme\nVersion: 1.0.0\n*/\nbody { color: #111; }\n",
-            'dummy-theme/index.php' => "<?php // dummy theme\n"]);
+            'dummy-theme/index.php' => '<?php ?><!doctype html><html><head><title>Dummy Site</title>'
+            . '<link rel="stylesheet" href="/wp-content/themes/dummy-theme/style.css"></head>'
+            . "<body><h1>Dummy Site</h1><p>Restored dummy homepage.</p></body></html>\n"]);
         self::zip($prefix . '-uploads.zip', ['2026/01/photo.txt' => "dummy upload\n"]);
         self::zip($prefix . '-others.zip', [
             'wp-config.php' => "<?php define('DB_PASSWORD', 'dummy-secret-value');\n",

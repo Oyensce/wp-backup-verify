@@ -142,7 +142,8 @@ final class DockerDrill
     {
         for ($attempt = 0; $attempt < 60; $attempt++) {
             $ping = $this->runner->run(
-                ['docker', 'exec', 'wp-backup-verify-db-' . $suffix, 'mysqladmin', 'ping', '-pdrill-only'],
+                ['docker', 'exec', 'wp-backup-verify-db-' . $suffix, 'sh', '-c',
+                    'exec "$(command -v mysqladmin || command -v mariadb-admin)" ping -pdrill-only'],
                 null,
                 15,
             );
@@ -158,8 +159,9 @@ final class DockerDrill
     private function countRule(CheckReport $report, string $suffix, UpdraftPlusSet $set): void
     {
         $query = $this->runner->run(
-            ['docker', 'exec', 'wp-backup-verify-db-' . $suffix, 'mysql', '-N', '-pdrill-only', 'wordpress',
-                '-e', 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()'],
+            ['docker', 'exec', 'wp-backup-verify-db-' . $suffix, 'sh', '-c',
+                'exec "$(command -v mysql || command -v mariadb)" -N -pdrill-only wordpress '
+                . '-e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()"'],
             null,
             30,
         );
@@ -397,7 +399,8 @@ final class DockerDrill
     private function importDatabase(string $suffix, string $workDir): ?string
     {
         $import = $this->runner->run(
-            ['docker', 'exec', '-i', 'wp-backup-verify-db-' . $suffix, 'mysql', '-pdrill-only', 'wordpress'],
+            ['docker', 'exec', '-i', 'wp-backup-verify-db-' . $suffix, 'sh', '-c',
+                'exec "$(command -v mysql || command -v mariadb)" -pdrill-only wordpress'],
             $workDir . '/database.sql',
             900,
         );
