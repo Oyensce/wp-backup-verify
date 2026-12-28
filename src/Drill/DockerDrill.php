@@ -374,6 +374,8 @@ final class DockerDrill
         define('LOGGED_IN_KEY', 'drill'); define('NONCE_KEY', 'drill');
         define('AUTH_SALT', 'drill'); define('SECURE_AUTH_SALT', 'drill');
         define('LOGGED_IN_SALT', 'drill'); define('NONCE_SALT', 'drill');
+        define('WP_HOME', 'http://127.0.0.1');
+        define('WP_SITEURL', 'http://127.0.0.1');
         define('DISABLE_WP_CRON', true);
         define('WP_HTTP_BLOCK_EXTERNAL', true);
         $table_prefix = 'wp_';
