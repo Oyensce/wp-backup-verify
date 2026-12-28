@@ -250,6 +250,11 @@ final class DockerDrill
 
     private function cleanup(string $suffix, string $workDir): void
     {
+        // The web container writes into the extracted tree as its own user,
+        // so the host may not be able to delete those files. Remove them
+        // from inside a throwaway container first.
+        $this->runner->run(['docker', 'run', '--rm', '-v', $workDir . ':/drill-work',
+            self::WORDPRESS_IMAGE, 'sh', '-c', 'rm -rf /drill-work/wp-content /drill-work/database.sql /drill-work/wp-config.php'], null, 60);
         $this->runner->run(['docker', 'rm', '-f', 'wp-backup-verify-web-' . $suffix, 'wp-backup-verify-db-' . $suffix], null, 60);
         $this->runner->run(['docker', 'network', 'rm', 'wp-backup-verify-' . $suffix], null, 60);
         if (is_dir($workDir)) {
@@ -259,10 +264,15 @@ final class DockerDrill
             );
             foreach ($iterator as $file) {
                 if ($file instanceof \SplFileInfo) {
-                    $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+                    // Files extracted for the web container may be owned by
+                    // the container user; make them removable first, and
+                    // never leak PHP warnings into the report.
+                    @chmod($file->getPathname(), $file->isDir() ? 0777 : 0666);
+                    $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
                 }
             }
-            rmdir($workDir);
+            @chmod($workDir, 0777);
+            @rmdir($workDir);
         }
     }
 }

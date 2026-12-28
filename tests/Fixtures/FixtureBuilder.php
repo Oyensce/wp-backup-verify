@@ -20,8 +20,15 @@ final class FixtureBuilder
         $tables = ['options', 'users', 'usermeta', 'posts', 'postmeta', 'comments',
             'commentmeta', 'terms', 'term_taxonomy', 'term_relationships', 'links'];
         $sql = "-- dummy dump\n";
+        // Columns must match the INSERTs below: the drill imports this
+        // dump into a real MySQL, which rejects mismatched value counts.
+        $columns = [
+            'options' => 'option_id bigint NOT NULL, option_name varchar(191) NOT NULL, option_value longtext',
+            'users' => 'ID bigint NOT NULL, user_login varchar(60) NOT NULL, user_pass varchar(255) NOT NULL',
+            'posts' => 'ID bigint NOT NULL, post_title text',
+        ];
         foreach ($tables as $table) {
-            $sql .= "CREATE TABLE `wp_{$table}` (id bigint NOT NULL);\n";
+            $sql .= "CREATE TABLE `wp_{$table}` (" . ($columns[$table] ?? 'id bigint NOT NULL') . ");\n";
         }
         $sql .= "INSERT INTO `wp_options` VALUES (1,'siteurl','http://dummy.example');\n";
         $sql .= "INSERT INTO `wp_users` VALUES (1,'dummy-admin','\$P\$dummyhashnotreal');\n";
