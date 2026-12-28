@@ -106,7 +106,7 @@ final class DockerDrill
                 return $report;
             }
             $this->countRule($report, $suffix, $set);
-            $this->probeRules($report, $suffix, $set);
+            $this->probeRules($report, $suffix, $set, $workDir);
             $report->notChecked('outgoing email and cron: disabled in the drill by design');
             $report->notChecked('whether plugins behave correctly beyond loading and the homepage answering');
             $this->finishDrill($report, $suffix, $workDir, $started);
@@ -174,7 +174,7 @@ final class DockerDrill
         );
     }
 
-    private function probeRules(CheckReport $report, string $suffix, UpdraftPlusSet $set): void
+    private function probeRules(CheckReport $report, string $suffix, UpdraftPlusSet $set, string $workDir): void
     {
         $home = $this->probe($suffix, '/');
         $homeOk = $home !== null && $home['code'] >= 200 && $home['code'] < 400 && !$home['dbError'];
@@ -228,15 +228,23 @@ final class DockerDrill
             $fatal ? 'PHP fatal errors in the web container log' : 'no PHP fatal errors in the web container log'
         );
 
+        // The web image has no WP-CLI; the official cli image reads the
+        // same extracted copy on the same internal network.
         $wpCli = $this->runner->run(
-            ['docker', 'exec', 'wp-backup-verify-web-' . $suffix, 'wp', '--version'],
+            ['docker', 'run', '--rm', '--network', 'wp-backup-verify-' . $suffix,
+                '-v', $workDir . '/wp-content:/var/www/html/wp-content',
+                '-v', $workDir . '/wp-config.php:/var/www/html/wp-config.php:ro',
+                'wordpress:cli', 'wp', 'core', 'is-installed'],
             null,
-            15,
+            300,
         );
         if ($wpCli['exitCode'] === 0) {
-            $report->rule('DRL007', Status::Pass, 'WP-CLI reads the installation: ' . trim($wpCli['stdout']));
+            $report->rule('DRL007', Status::Pass, 'WP-CLI reads the installation and reports it installed');
+        } elseif (str_contains($wpCli['stderr'], 'Unable to find image') || str_contains($wpCli['stderr'], 'pull access denied')) {
+            $report->rule('DRL007', Status::Unknown, 'WP-CLI image could not be pulled; installation readability is unproven');
         } else {
-            $report->rule('DRL007', Status::Unknown, 'WP-CLI is not in the drill image; installation readability is unproven');
+            $report->rule('DRL007', Status::Fail, 'WP-CLI cannot read the installation: '
+                . trim(substr($wpCli['stderr'] . $wpCli['stdout'], 0, 300)));
         }
 
         $report->rule(
