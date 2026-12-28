@@ -80,8 +80,8 @@ final class SqlRulesTest extends TestCase
         $this->assertRuleFires('SQL011', static fn(string $sql): string => str_replace("'siteurl'", "'site_url'", $sql));
         $this->assertRuleFires('SQL012', static fn(string $sql): string => str_replace('a:1:{i:0;s:29:', 'a:1:{i:0;s:99:', $sql));
         $this->assertRuleFires('SQL013', static fn(string $sql): string => str_replace(
-            "(6,'db_version','57155')",
-            "(6,'db_version','57155'),(7,'broken','a:2:{i:0;s:3:\"abc\";}')",
+            "(8,'db_version','57155','yes')",
+            "(8,'db_version','57155','yes'),(99,'broken','a:2:{i:0;s:3:\"abc\";}','yes')",
             $sql,
         ));
     }
@@ -89,8 +89,8 @@ final class SqlRulesTest extends TestCase
     public function testSchemaRules(): void
     {
         $this->assertRuleFires('SQL014', static fn(string $sql): string => str_replace(
-            'CREATE TABLE `wp_links` (id bigint NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
-            'CREATE TABLE `wp_links` (id bigint NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=latin1',
+            'PRIMARY KEY (link_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
+            'PRIMARY KEY (link_id)) ENGINE=InnoDB DEFAULT CHARSET=latin1',
             $sql,
         ));
         $this->assertRuleFires('SQL015', static fn(string $sql): string => str_replace(
