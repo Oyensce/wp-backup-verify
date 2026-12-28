@@ -12,13 +12,14 @@ use PHPUnit\Framework\TestCase;
 
 final class DrillPlanTest extends TestCase
 {
-    public function testPlanUsesInternalNetworkAndLocalhostOnly(): void
+    public function testPlanUsesInternalNetworkAndPublishesNoPort(): void
     {
         $plan = DockerDrill::plan('abc123', '/tmp/drill-work');
         $flat = implode(' ', array_map(static fn(array $command): string => implode(' ', $command), $plan));
 
         self::assertStringContainsString('network create --internal', $flat);
-        self::assertStringContainsString('127.0.0.1::80', $flat);
+        // Internal network: no port is published to the host at all.
+        self::assertStringNotContainsString(' -p ', ' ' . $flat . ' ');
         self::assertStringNotContainsString('--privileged', $flat);
         self::assertStringNotContainsString('/var/run/docker.sock', $flat);
         self::assertStringNotContainsString('-v /:', $flat);
