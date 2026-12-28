@@ -187,7 +187,9 @@ final class DockerDrill
         $report->rule(
             'DRL014',
             $home !== null && $home['bytes'] > 0 ? Status::Pass : Status::Fail,
-            $home === null ? 'homepage did not answer' : 'homepage body is ' . $home['bytes'] . ' bytes'
+            $home === null ? 'homepage did not answer'
+                : 'homepage body is ' . $home['bytes'] . ' bytes, HTTP ' . $home['code']
+                . ($home['bytes'] === 0 ? ', headers: ' . substr($home['headers'], 0, 300) : '')
         );
 
         $login = $this->probe($suffix, '/wp-login.php');
@@ -265,7 +267,7 @@ final class DockerDrill
         );
     }
 
-    /** @return array{code: int, bytes: int, dbError: bool, loginForm: bool, themeAsset: bool}|null */
+    /** @return array{code: int, bytes: int, dbError: bool, loginForm: bool, themeAsset: bool, headers: string}|null */
     private function probe(string $suffix, string $path): ?array
     {
         $script = '$c=stream_context_create(["http"=>["timeout"=>5,"ignore_errors"=>true,"follow_location"=>0]]);'
@@ -275,7 +277,8 @@ final class DockerDrill
             . 'echo ($m[1]??"0")," ",strlen($b)," ",'
             . '(str_contains($b,"Error establishing a database connection")?"1":"0")," ",'
             . '(str_contains($b,"user_login")?"1":"0")," ",'
-            . '(str_contains($b,"wp-content/themes/")?"1":"0");';
+            . '(str_contains($b,"wp-content/themes/")?"1":"0")," ",'
+            . 'base64_encode(implode(" | ", $http_response_header ?? []));';
         for ($attempt = 0; $attempt < 30; $attempt++) {
             $result = $this->runner->run(
                 ['docker', 'exec', 'wp-backup-verify-web-' . $suffix, 'php', '-r', $script],
@@ -283,9 +286,10 @@ final class DockerDrill
                 15,
             );
             if ($result['exitCode'] === 0
-                && preg_match('/^(\d+) (\d+) ([01]) ([01]) ([01])$/', trim($result['stdout']), $m) === 1) {
+                && preg_match('/^(\d+) (\d+) ([01]) ([01]) ([01]) ([A-Za-z0-9+\/=]*)$/', trim($result['stdout']), $m) === 1) {
                 return ['code' => (int) $m[1], 'bytes' => (int) $m[2], 'dbError' => $m[3] === '1',
-                    'loginForm' => $m[4] === '1', 'themeAsset' => $m[5] === '1'];
+                    'loginForm' => $m[4] === '1', 'themeAsset' => $m[5] === '1',
+                    'headers' => (string) base64_decode($m[6], true)];
             }
             sleep(2);
         }
