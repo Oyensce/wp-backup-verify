@@ -33,7 +33,7 @@ final class FixtureBuilder
             'term_relationships' => 'object_id bigint unsigned NOT NULL default 0, term_taxonomy_id bigint unsigned NOT NULL default 0, term_order int NOT NULL default 0, PRIMARY KEY (object_id, term_taxonomy_id)',
             'links' => 'link_id bigint unsigned NOT NULL auto_increment, link_url varchar(255) NOT NULL default \'\', link_name varchar(255) NOT NULL default \'\', link_image varchar(255) NOT NULL default \'\', link_target varchar(25) NOT NULL default \'\', link_description varchar(255) NOT NULL default \'\', link_visible varchar(20) NOT NULL default \'Y\', link_owner bigint unsigned NOT NULL default 1, link_rating int NOT NULL default 0, link_updated datetime NOT NULL default \'0000-00-00 00:00:00\', link_rel varchar(255) NOT NULL default \'\', link_notes mediumtext NOT NULL, link_rss varchar(255) NOT NULL default \'\', PRIMARY KEY (link_id)',
         ];
-        $sql = "-- dummy dump\n";
+        $sql = "-- dummy dump\n/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;\n";
         foreach ($schema as $table => $columns) {
             $sql .= "CREATE TABLE `wp_{$table}` ({$columns}) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n";
         }
