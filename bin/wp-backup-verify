@@ -1,0 +1,17 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Oyensce\WpBackupVerify\Cli\Application;
+
+$autoloadPath = dirname(__DIR__) . '/vendor/autoload.php';
+if (!is_file($autoloadPath)) {
+    fwrite(STDERR, "Dependencies are not installed. Run: composer install\n");
+    exit(2);
+}
+require $autoloadPath;
+
+$argv = $_SERVER['argv'] ?? [];
+$arguments = array_values(array_filter(array_slice(is_array($argv) ? $argv : [], 1), is_string(...)));
+exit((new Application())->run($arguments, STDOUT, STDERR));

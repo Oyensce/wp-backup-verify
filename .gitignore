@@ -1,0 +1,5 @@
+vendor/
+*.phar
+*.phar.sha256
+.php-cs-fixer.cache
+.phpunit.result.cache
