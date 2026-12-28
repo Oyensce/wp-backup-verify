@@ -317,7 +317,7 @@ final class DockerDrill
                         ? $workDir . '/wp-content/' . $entry->name
                         : $workDir . '/wp-content/' . $component . '/' . $entry->name;
                     $folder = dirname($target);
-                    if (!is_dir($folder) && !mkdir($folder, 0700, true)) {
+                    if (!is_dir($folder) && !mkdir($folder, 0755, true)) {
                         throw new RuntimeException('cannot create drill folder');
                     }
                     $handle = fopen($target, 'wb');
@@ -388,13 +388,13 @@ final class DockerDrill
         PHP;
         $config = str_replace('DB_HOST_PLACEHOLDER', 'wp-backup-verify-db-' . $suffix, $config);
         if (!is_dir($workDir)) {
-            mkdir($workDir, 0700, true);
+            mkdir($workDir, 0755, true);
         }
         file_put_contents($workDir . '/wp-config.php', $config);
         // Silence mail inside the drill: a must-use plugin that drops it.
         $muDir = $workDir . '/wp-content/mu-plugins';
         if (!is_dir($muDir)) {
-            mkdir($muDir, 0700, true);
+            mkdir($muDir, 0755, true);
         }
         file_put_contents(
             $muDir . '/wp-backup-verify-drill.php',
