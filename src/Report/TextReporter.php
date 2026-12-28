@@ -14,8 +14,11 @@ final class TextReporter
         $lines = [
             'wp-backup-verify ' . $level . ': ' . $report->subject . ' (format: ' . $report->format . ')',
         ];
-        foreach ($report->checks as $check) {
+        foreach ($report->sortedChecks() as $check) {
             $lines[] = '[' . $check['status']->value . '] ' . $check['name'] . ': ' . $check['detail'];
+            if ($check['status'] !== Status::Pass && $check['remedy'] !== '') {
+                $lines[] = '  Fix: ' . $check['remedy'];
+            }
         }
         foreach ($report->notChecked as $item) {
             $lines[] = 'Not checked: ' . $item;
@@ -28,6 +31,7 @@ final class TextReporter
             Status::Fail => ' - do not rely on this backup. Make a new backup and verify it.',
             Status::Unknown => ' - this backup could not be fully verified; treat it as unproven.',
         };
+        $lines[] = 'Duration: ' . number_format($report->durationSeconds, 2) . 's';
 
         return implode("\n", $lines) . "\n";
     }

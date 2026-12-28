@@ -1,0 +1,138 @@
+# Rule catalog
+
+Every rule has a fixed ID, a severity, evidence, and a remedy. A rule is
+marked implemented only when a dummy fixture proves it fires. Rules that are
+not implemented yet are listed so the gap stays visible; they never pass silently.
+Run `explain <ID>` for the full text of one rule.
+
+## SET
+
+| ID | Severity | Implemented | Rule |
+|---|---|---|---|
+| SET001 | critical | yes | Database component is missing |
+| SET002 | warning | yes | Plugins component is missing |
+| SET003 | warning | yes | Themes component is missing |
+| SET004 | warning | yes | Uploads component is missing |
+| SET005 | warning | yes | Others component is missing |
+| SET006 | critical | yes | Split archive part is missing |
+| SET007 | info | yes | Files from more than one backup run share the folder |
+| SET008 | critical | yes | A backup file is empty |
+| SET009 | info | yes | An unrecognized file sits in the backup folder |
+| SET010 | critical | yes | Duplicate component files for one part |
+| SET011 | critical | yes | Backup log reports an error |
+| SET012 | critical | yes | Backup log stops before completion |
+## ARC
+
+| ID | Severity | Implemented | Rule |
+|---|---|---|---|
+| ARC001 | critical | yes | Archive header is damaged |
+| ARC002 | critical | yes | Archive is truncated |
+| ARC003 | critical | yes | Zip central directory is missing |
+| ARC004 | critical | yes | Entry CRC does not match |
+| ARC005 | critical | yes | Gzip trailer does not match |
+| ARC006 | critical | yes | Tar archive is truncated |
+| ARC007 | critical | yes | Entry size does not match its header |
+| ARC008 | warning | yes | Duplicate entries inside one archive |
+| ARC009 | critical | yes | Compression method is not supported |
+| ARC010 | critical | yes | Archive is encrypted and no password was given |
+| ARC011 | critical | no | Archive password is wrong |
+| ARC012 | warning | yes | Entry name encoding is damaged |
+| ARC013 | critical | yes | Archive needs ZIP64 beyond the supported limit |
+| ARC014 | critical | yes | File extension does not match its content |
+| ARC015 | critical | yes | Archive cannot be read from disk |
+## SEC
+
+| ID | Severity | Implemented | Rule |
+|---|---|---|---|
+| SEC001 | critical | yes | Entry path escapes the restore folder |
+| SEC002 | critical | yes | Entry path is absolute |
+| SEC003 | critical | yes | Symlink entry points outside the backup |
+| SEC004 | critical | yes | Hardlink entry |
+| SEC005 | critical | yes | Archive expands past the total size limit |
+| SEC006 | critical | yes | Extreme compression ratio |
+| SEC007 | critical | yes | Too many entries in one archive |
+| SEC008 | critical | yes | Entry nesting is excessive |
+| SEC009 | critical | yes | Entry name contains control characters |
+| SEC010 | critical | yes | Entry names collide when case is ignored |
+## SQL
+
+| ID | Severity | Implemented | Rule |
+|---|---|---|---|
+| SQL001 | critical | yes | Database dump is empty |
+| SQL002 | critical | yes | Dump ends in the middle of a statement |
+| SQL003 | critical | no | String or comment is not closed |
+| SQL004 | warning | no | End-of-dump marker is missing |
+| SQL005 | critical | yes | Core WordPress tables are missing |
+| SQL006 | critical | no | Table prefixes are mixed |
+| SQL007 | critical | no | Insert targets a table that is never created |
+| SQL008 | critical | no | Table is created more than once |
+| SQL009 | critical | no | Users table has no rows |
+| SQL010 | critical | no | No administrator account exists |
+| SQL011 | critical | no | Site URL options are missing |
+| SQL012 | critical | no | Active plugins option is damaged |
+| SQL013 | critical | no | Serialized data is damaged |
+| SQL014 | warning | no | Character sets are inconsistent |
+| SQL015 | critical | no | Collation needs a newer database |
+| SQL016 | warning | no | Dump contains invalid UTF-8 |
+| SQL017 | critical | no | Statement exceeds the packet limit |
+| SQL018 | critical | no | Storage engine is not supported |
+| SQL019 | critical | no | Definer needs special privileges |
+| SQL020 | critical | no | Foreign key points at a missing table |
+| SQL021 | critical | no | Auto-increment values collide |
+| SQL022 | critical | no | View or trigger is problematic |
+| SQL023 | critical | no | Multisite tables are incomplete |
+| SQL024 | critical | no | Database version does not match the core |
+| SQL025 | critical | no | Statement outside normal dump patterns |
+## FILE
+
+| ID | Severity | Implemented | Rule |
+|---|---|---|---|
+| FILE001 | warning | no | Active plugin is missing from the archive |
+| FILE002 | warning | no | Active theme is missing from the archive |
+| FILE003 | warning | no | Parent theme is missing |
+| FILE004 | warning | no | Plugin header is damaged |
+| FILE005 | warning | no | Theme stylesheet is missing |
+| FILE006 | warning | no | Must-use plugin or drop-in is missing |
+| FILE007 | warning | no | Attachment has no file in uploads |
+| FILE008 | warning | no | Image size variant is missing |
+| FILE009 | warning | no | Upload file is empty |
+| FILE010 | warning | no | PHP file is truncated or does not parse |
+| FILE011 | warning | no | PHP file inside uploads |
+| FILE012 | info | no | Cache or old backup files were backed up |
+| FILE013 | warning | no | Archive nested inside the backup |
+| FILE014 | warning | no | Required folder is empty |
+| FILE015 | info | no | WordPress core or wp-config in the backup |
+## ENV
+
+| ID | Severity | Implemented | Rule |
+|---|---|---|---|
+| ENV001 | warning | no | PHP version fit |
+| ENV002 | warning | no | WordPress version fit |
+| ENV003 | warning | no | MySQL or MariaDB version fit |
+| ENV004 | warning | no | PHP extension fit |
+| ENV005 | warning | no | Multisite fit |
+| ENV006 | warning | no | Disk space needed |
+| ENV007 | warning | no | Memory needed |
+| ENV008 | warning | no | Site URL difference |
+## DRL
+
+| ID | Severity | Implemented | Rule |
+|---|---|---|---|
+| DRL001 | critical | no | Matching WordPress core is installed |
+| DRL002 | critical | no | Temporary wp-config is created |
+| DRL003 | critical | no | Database container becomes ready |
+| DRL004 | critical | no | Database imports without error |
+| DRL005 | critical | no | Table and row counts match the dump |
+| DRL006 | critical | no | Files extract cleanly |
+| DRL007 | critical | no | WP-CLI can read the installation |
+| DRL008 | critical | no | Database upgrade does not fail |
+| DRL009 | critical | no | Homepage answers 200 |
+| DRL010 | critical | no | Login page renders |
+| DRL011 | critical | no | REST API responds |
+| DRL012 | critical | no | Sample pages and media answer |
+| DRL013 | critical | no | No PHP fatal errors |
+| DRL014 | critical | no | No white screen |
+| DRL015 | critical | no | Active plugins load |
+| DRL016 | critical | no | Active theme renders |
+| DRL017 | critical | no | Containers have no outgoing access |
+| DRL018 | critical | no | All drill resources are cleaned up |

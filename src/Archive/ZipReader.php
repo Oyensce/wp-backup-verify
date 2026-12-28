@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Oyensce\WpBackupVerify\Archive;
 
-use RuntimeException;
-
 /**
  * Minimal streaming ZIP reader.
  *
@@ -53,21 +51,21 @@ final class ZipReader
     public function readEntry(ZipEntry $entry, callable $sink, int $maxBytes): int
     {
         if ($entry->isEncrypted()) {
-            throw new RuntimeException('entry is encrypted: ' . $entry->name);
+            throw new ArchiveException('ARC010', 'entry is encrypted: ' . $entry->name);
         }
         $handle = fopen($this->path, 'rb');
         if ($handle === false) {
-            throw new RuntimeException('cannot open archive: ' . basename($this->path));
+            throw new ArchiveException('ARC015', 'cannot open archive: ' . basename($this->path));
         }
         try {
             fseek($handle, $entry->localOffset);
             $header = fread($handle, 30);
             if ($header === false || strlen($header) < 30 || substr($header, 0, 4) !== "PK\x03\x04") {
-                throw new RuntimeException('damaged local header for entry: ' . $entry->name);
+                throw new ArchiveException('ARC001', 'damaged local header for entry: ' . $entry->name);
             }
             $fields = unpack('vversion/vflags/vmethod/vtime/vdate/Vcrc/Vcompressed/Vuncompressed/vnameLength/vextraLength', substr($header, 4));
             if ($fields === false) {
-                throw new RuntimeException('damaged local header for entry: ' . $entry->name);
+                throw new ArchiveException('ARC001', 'damaged local header for entry: ' . $entry->name);
             }
             fseek($handle, $entry->localOffset + 30 + self::intField($fields, 'nameLength') + self::intField($fields, 'extraLength'));
 
@@ -76,35 +74,35 @@ final class ZipReader
             $crc = hash_init('crc32b');
             $inflate = $entry->method === 8 ? inflate_init(ZLIB_ENCODING_RAW) : null;
             if ($entry->method === 8 && $inflate === false) {
-                throw new RuntimeException('cannot start inflate for entry: ' . $entry->name);
+                throw new ArchiveException('ARC001', 'cannot start inflate for entry: ' . $entry->name);
             }
             if ($entry->method !== 0 && $entry->method !== 8) {
-                throw new RuntimeException('unsupported compression method ' . $entry->method . ' for entry: ' . $entry->name);
+                throw new ArchiveException('ARC009', 'unsupported compression method ' . $entry->method . ' for entry: ' . $entry->name);
             }
             while ($remaining > 0) {
                 $chunk = fread($handle, min(262144, $remaining));
                 if ($chunk === false || $chunk === '') {
-                    throw new RuntimeException('archive ends early inside entry: ' . $entry->name);
+                    throw new ArchiveException('ARC002', 'archive ends early inside entry: ' . $entry->name);
                 }
                 $remaining -= strlen($chunk);
-                $out = $inflate === null ? $chunk : inflate_add($inflate, $chunk, $remaining === 0 ? ZLIB_FINISH : ZLIB_NO_FLUSH);
+                $out = $inflate === null ? $chunk : @inflate_add($inflate, $chunk, $remaining === 0 ? ZLIB_FINISH : ZLIB_NO_FLUSH);
                 if ($out === false) {
-                    throw new RuntimeException('corrupt compressed data in entry: ' . $entry->name);
+                    throw new ArchiveException('ARC004', 'corrupt compressed data in entry: ' . $entry->name);
                 }
                 if ($out !== '') {
                     $produced += strlen($out);
                     if ($produced > $maxBytes) {
-                        throw new RuntimeException('entry expands past the safety limit: ' . $entry->name);
+                        throw new ArchiveException('SEC005', 'entry expands past the safety limit: ' . $entry->name);
                     }
                     hash_update($crc, $out);
                     $sink($out);
                 }
             }
             if ($produced !== $entry->uncompressedBytes) {
-                throw new RuntimeException('entry size does not match its header: ' . $entry->name);
+                throw new ArchiveException('ARC007', 'entry size does not match its header: ' . $entry->name);
             }
             if (hexdec(hash_final($crc)) !== $entry->crc) {
-                throw new RuntimeException('CRC mismatch, entry is damaged: ' . $entry->name);
+                throw new ArchiveException('ARC004', 'CRC mismatch, entry is damaged: ' . $entry->name);
             }
 
             return $produced;
@@ -126,7 +124,7 @@ final class ZipReader
         $size = filesize($this->path);
         $handle = fopen($this->path, 'rb');
         if ($size === false || $handle === false) {
-            throw new RuntimeException('cannot open archive: ' . basename($this->path));
+            throw new ArchiveException('ARC015', 'cannot open archive: ' . basename($this->path));
         }
         try {
             // The end-of-central-directory record sits in the last 64 KiB.
@@ -134,41 +132,41 @@ final class ZipReader
             fseek($handle, $size - $tailBytes);
             $tail = fread($handle, $tailBytes);
             if ($tail === false) {
-                throw new RuntimeException('cannot read archive: ' . basename($this->path));
+                throw new ArchiveException('ARC015', 'cannot read archive: ' . basename($this->path));
             }
             $eocdOffset = strrpos($tail, "PK\x05\x06");
             if ($eocdOffset === false || $eocdOffset + 22 > strlen($tail)) {
-                throw new RuntimeException('not a zip archive, or it is truncated: ' . basename($this->path));
+                throw new ArchiveException('ARC003', 'zip central directory is missing, archive is truncated or not a zip: ' . basename($this->path));
             }
             $eocd = unpack('vdisk/vcdDisk/ventriesOnDisk/ventries/VcdBytes/VcdOffset/vcommentLength', substr($tail, $eocdOffset + 4, 18));
             if ($eocd === false || $eocd['entries'] > self::MAX_ENTRIES) {
-                throw new RuntimeException('zip archive declares too many entries: ' . basename($this->path));
+                throw new ArchiveException('SEC007', 'zip archive declares too many entries: ' . basename($this->path));
             }
             if (self::intField($eocd, 'cdOffset') + self::intField($eocd, 'cdBytes') > $size) {
-                throw new RuntimeException('zip archive is truncated: ' . basename($this->path));
+                throw new ArchiveException('ARC002', 'zip archive is truncated: ' . basename($this->path));
             }
             fseek($handle, self::intField($eocd, 'cdOffset'));
             $totalUncompressed = 0;
             for ($i = 0; $i < $eocd['entries']; $i++) {
                 $header = fread($handle, 46);
                 if ($header === false || strlen($header) < 46 || substr($header, 0, 4) !== "PK\x01\x02") {
-                    throw new RuntimeException('damaged central directory in: ' . basename($this->path));
+                    throw new ArchiveException('ARC003', 'damaged central directory in: ' . basename($this->path));
                 }
                 $f = unpack(
                     'vmadeBy/vneeded/vflags/vmethod/vtime/vdate/Vcrc/Vcompressed/Vuncompressed/vnameLength/vextraLength/vcommentLength/vdiskStart/vinternal/Vexternal/VlocalOffset',
                     substr($header, 4),
                 );
                 if ($f === false) {
-                    throw new RuntimeException('damaged central directory in: ' . basename($this->path));
+                    throw new ArchiveException('ARC003', 'damaged central directory in: ' . basename($this->path));
                 }
                 $name = (string) fread($handle, max(1, self::intField($f, 'nameLength')));
                 fseek($handle, self::intField($f, 'extraLength') + self::intField($f, 'commentLength'), SEEK_CUR);
                 if ($f['compressed'] === 0xFFFFFFFF || $f['uncompressed'] === 0xFFFFFFFF) {
-                    throw new RuntimeException('ZIP64 archives are not supported yet: ' . basename($this->path));
+                    throw new ArchiveException('ARC013', 'ZIP64 archives are not supported yet: ' . basename($this->path));
                 }
                 $totalUncompressed += self::intField($f, 'uncompressed');
                 if ($totalUncompressed > self::MAX_TOTAL_UNCOMPRESSED_BYTES) {
-                    throw new RuntimeException('archive expands past the safety limit: ' . basename($this->path));
+                    throw new ArchiveException('SEC005', 'archive expands past the safety limit: ' . basename($this->path));
                 }
                 $this->entries[] = new ZipEntry(
                     $name,

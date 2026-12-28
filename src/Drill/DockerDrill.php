@@ -104,7 +104,7 @@ final class DockerDrill
                 foreach ($zip->entries() as $entry) {
                     $problem = EntrySafety::problem($entry);
                     if ($problem !== null) {
-                        throw new RuntimeException('refusing to extract: ' . $problem);
+                        throw new RuntimeException('refusing to extract: ' . $problem['detail']);
                     }
                     if ($entry->isDirectory()) {
                         continue;
