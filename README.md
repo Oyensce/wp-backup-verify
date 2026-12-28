@@ -1,7 +1,5 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="wp-backup-verify logo" width="96" height="96">
-</picture>
+<img src="docs/assets/logo.svg#gh-light-mode-only" alt="wp-backup-verify logo" width="96" height="96">
+<img src="docs/assets/logo-dark.svg#gh-dark-mode-only" alt="wp-backup-verify logo" width="96" height="96">
 
 # wp-backup-verify
 
