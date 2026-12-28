@@ -37,7 +37,7 @@ final class FixtureBuilder
         foreach ($schema as $table => $columns) {
             $sql .= "CREATE TABLE `wp_{$table}` ({$columns}) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n";
         }
-        $sql .= "INSERT INTO `wp_options` (option_id, option_name, option_value, autoload) VALUES "
+        $sql .= 'INSERT INTO `wp_options` (option_id, option_name, option_value, autoload) VALUES '
             . "(1,'siteurl','http://dummy.example','yes'),(2,'home','http://dummy.example','yes'),"
             . "(3,'blogname','Dummy Site','yes'),(4,'blogdescription','Just a dummy','yes'),"
             . "(5,'active_plugins','a:1:{i:0;s:29:\"dummy-plugin/dummy-plugin.php\";}','yes'),"
@@ -51,12 +51,12 @@ final class FixtureBuilder
             . "(20,'gmt_offset','0','yes'),(21,'default_category','1','yes'),"
             . "(22,'default_comment_status','open','yes'),(23,'blog_public','1','yes'),"
             . "(24,'rewrite_rules','','yes'),(25,'cron','a:0:{}','yes');\n";
-        $sql .= "INSERT INTO `wp_users` (ID, user_login, user_pass, user_nicename, user_email, user_registered, display_name) "
+        $sql .= 'INSERT INTO `wp_users` (ID, user_login, user_pass, user_nicename, user_email, user_registered, display_name) '
             . "VALUES (1,'dummy-admin','\$P\$dummyhashnotreal','dummy-admin','admin@dummy.example','2026-01-01 00:00:00','Dummy Admin');\n";
-        $sql .= "INSERT INTO `wp_usermeta` (umeta_id, user_id, meta_key, meta_value) VALUES "
+        $sql .= 'INSERT INTO `wp_usermeta` (umeta_id, user_id, meta_key, meta_value) VALUES '
             . "(1,1,'wp_capabilities','a:1:{s:13:\"administrator\";b:1;}'),(2,1,'wp_user_level','10'),"
             . "(3,1,'nickname','dummy-admin'),(4,1,'first_name',''),(5,1,'last_name','');\n";
-        $sql .= "INSERT INTO `wp_posts` (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, post_name, post_modified, post_modified_gmt, guid, post_type) "
+        $sql .= 'INSERT INTO `wp_posts` (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, post_name, post_modified, post_modified_gmt, guid, post_type) '
             . "VALUES (1,1,'2026-01-01 00:00:00','2026-01-01 00:00:00','Dummy post content.','Hello; it''s a dummy post','','publish','hello-dummy','2026-01-01 00:00:00','2026-01-01 00:00:00','http://dummy.example/?p=1','post');\n";
         $sql .= "INSERT INTO `wp_terms` (term_id, name, slug, term_group) VALUES (1,'Uncategorized','uncategorized',0);\n";
         $sql .= "INSERT INTO `wp_term_taxonomy` (term_taxonomy_id, term_id, taxonomy, description, parent, count) VALUES (1,1,'category','',0,1);\n";
