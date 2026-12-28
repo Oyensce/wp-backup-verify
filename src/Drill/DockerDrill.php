@@ -35,7 +35,6 @@ final class DockerDrill
                 self::MYSQL_IMAGE],
             ['docker', 'run', '-d', '--name', 'wp-backup-verify-web-' . $suffix,
                 '--network', 'wp-backup-verify-' . $suffix,
-                '-p', '127.0.0.1::80',
                 '-v', $workDir . '/wp-content:/var/www/html/wp-content',
                 '-v', $workDir . '/wp-config.php:/var/www/html/wp-config.php:ro',
                 self::WORDPRESS_IMAGE],
@@ -222,25 +221,30 @@ final class DockerDrill
     /** @return array{ok: bool, detail: string} */
     private function fetchSite(string $suffix): array
     {
-        $portResult = $this->runner->run(['docker', 'port', 'wp-backup-verify-web-' . $suffix, '80'], null, 15);
-        if (preg_match('/:(\d+)\s*$/', trim($portResult['stdout']), $m) !== 1) {
-            return ['ok' => false, 'detail' => 'could not find the drill site port'];
-        }
-        $url = 'http://127.0.0.1:' . $m[1] . '/';
+        // The drill network is internal, so no port can be published to the
+        // host. Ask the web container itself, over loopback.
+        $probe = '$c=stream_context_create(["http"=>["timeout"=>5,"ignore_errors"=>true,"follow_location"=>0]]);'
+            . '$b=@file_get_contents("http://127.0.0.1/");'
+            . 'if($b===false){exit(1);}'
+            . '$s=$http_response_header[0]??"";'
+            . 'preg_match("#HTTP/\\S+ (\\d+)#",$s,$m);'
+            . 'echo ($m[1]??"0")," ",(str_contains($b,"Error establishing a database connection")?"db-error":"ok");';
         for ($attempt = 0; $attempt < 30; $attempt++) {
-            $context = stream_context_create(['http' => ['timeout' => 5, 'ignore_errors' => true, 'follow_location' => 0]]);
-            $body = @file_get_contents($url, false, $context);
-            $statusLine = $http_response_header[0] ?? '';
-            if ($body !== false && preg_match('#HTTP/\S+ (\d+)#', $statusLine, $sm) === 1) {
-                $code = (int) $sm[1];
+            $result = $this->runner->run(
+                ['docker', 'exec', 'wp-backup-verify-web-' . $suffix, 'php', '-r', $probe],
+                null,
+                15,
+            );
+            if ($result['exitCode'] === 0 && preg_match('/^(\d+) (ok|db-error)$/', trim($result['stdout']), $m) === 1) {
+                $code = (int) $m[1];
+                if ($m[2] === 'db-error') {
+                    return ['ok' => false, 'detail' => 'restored site cannot connect to its database'];
+                }
                 if ($code >= 500) {
                     return ['ok' => false, 'detail' => 'restored site answered HTTP ' . $code];
                 }
-                if (str_contains($body, 'Error establishing a database connection')) {
-                    return ['ok' => false, 'detail' => 'restored site cannot connect to its database'];
-                }
 
-                return ['ok' => true, 'detail' => 'restored site answered HTTP ' . $code . ' on ' . $url];
+                return ['ok' => true, 'detail' => 'restored site answered HTTP ' . $code . ' inside the drill container'];
             }
             sleep(2);
         }
