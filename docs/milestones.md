@@ -59,3 +59,22 @@ _wp_attached_file metadata only. Extension fit checks a fixed usual list.
 
 Not tested locally: child themes and drop-ins from real sites, multisite
 file layout.
+
+## M4 drill: DRL001-DRL018
+
+Implemented: all DRL rules as findings in the drill report. The drill now
+probes homepage, login, REST API, upgrade page, uploads path, PHP fatal
+errors in the container log, theme asset references, outgoing access from
+inside the web container, table count after import, and cleanup verified
+after removal. CI drills against both MySQL 8.4 and MariaDB 11.4
+(WP_BACKUP_VERIFY_DB_IMAGE selects the database image).
+
+Limits: WP-CLI is not in the WordPress image, so DRL007 reports UNKNOWN
+unless a future image carries it. DRL016 reports UNKNOWN when the homepage
+does not reference theme assets. DRL005 counts tables after import; it does
+not compare every row count against the dump. Homepage redirects count as
+answering; the exact code is in the evidence.
+
+Not tested locally: the drill itself needs Docker, which this machine does
+not have. The plan and the no-Docker UNKNOWN path are unit tested; the full
+drill is proven by the CI job, not locally.

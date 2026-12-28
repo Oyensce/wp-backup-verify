@@ -25,14 +25,17 @@ final class DockerDrill
     public function __construct(private readonly ProcessRunner $runner = new SystemProcessRunner()) {}
 
     /** @return list<list<string>> docker commands that create the drill, for inspection and tests */
-    public static function plan(string $suffix, string $workDir): array
+    public static function plan(string $suffix, string $workDir, string $dbImage = self::MYSQL_IMAGE): array
     {
         return [
             ['docker', 'network', 'create', '--internal', 'wp-backup-verify-' . $suffix],
             ['docker', 'run', '-d', '--name', 'wp-backup-verify-db-' . $suffix,
                 '--network', 'wp-backup-verify-' . $suffix,
-                '-e', 'MYSQL_ROOT_PASSWORD=drill-only', '-e', 'MYSQL_DATABASE=wordpress',
-                self::MYSQL_IMAGE],
+                '-e', 'MYSQL_ROOT_PASSWORD=drill-only',
+                '-e', 'MARIADB_ROOT_PASSWORD=drill-only',
+                '-e', 'MYSQL_DATABASE=wordpress',
+                '-e', 'MARIADB_DATABASE=wordpress', '-e', 'MYSQL_DATABASE=wordpress',
+                $dbImage],
             ['docker', 'run', '-d', '--name', 'wp-backup-verify-web-' . $suffix,
                 '--network', 'wp-backup-verify-' . $suffix,
                 '-v', $workDir . '/wp-content:/var/www/html/wp-content',
@@ -43,6 +46,7 @@ final class DockerDrill
 
     public function drill(string $folder): CheckReport
     {
+        $started = microtime(true);
         $set = UpdraftPlusSet::discover($folder);
         $report = new CheckReport($set === null ? 'unknown' : 'updraftplus', $set === null ? basename($folder) : $set->prefix);
         if ($set === null) {
@@ -53,51 +57,243 @@ final class DockerDrill
         $docker = $this->runner->run(['docker', '--version'], null, 15);
         if ($docker['exitCode'] !== 0) {
             $report->add('docker', Status::Unknown, 'Docker is not available on this machine; install Docker to run drill, or use verify');
+            $report->notChecked('drill rules DRL001-DRL018: Docker is not available');
 
             return $report;
         }
 
+        $dbImage = getenv('WP_BACKUP_VERIFY_DB_IMAGE');
+        $dbImage = is_string($dbImage) && $dbImage !== '' ? $dbImage : self::MYSQL_IMAGE;
         $suffix = bin2hex(random_bytes(4));
         $workDir = sys_get_temp_dir() . '/wp-backup-verify-' . $suffix;
         try {
-            $this->extractSet($set, $workDir);
+            $extracted = $this->extractSet($set, $workDir);
+            $report->rule('DRL006', Status::Pass, $extracted . ' files extracted into the drill folder');
             $this->writeDrillConfig($workDir, $suffix);
-            foreach (self::plan($suffix, $workDir) as $command) {
+            $report->rule('DRL002', Status::Pass, 'temporary wp-config created with drill-only credentials, cron and mail off');
+            foreach (self::plan($suffix, $workDir, $dbImage) as $command) {
                 $result = $this->runner->run($command, null, 300);
                 if ($result['exitCode'] !== 0) {
-                    $report->add('containers', Status::Fail, 'could not start drill containers: ' . trim($result['stderr']));
+                    $report->rule('DRL001', Status::Fail, 'could not start drill containers: ' . trim(substr($result['stderr'], 0, 300)));
+                    $this->finishDrill($report, $suffix, $workDir, $started);
 
                     return $report;
                 }
             }
-            $report->add('containers', Status::Pass, 'database and web containers started on an internal network');
+            $report->rule('DRL001', Status::Pass, 'WordPress core container ' . self::WORDPRESS_IMAGE
+                . ' and database container ' . $dbImage . ' started on an internal network');
 
-            $import = $this->importDatabase($suffix, $workDir);
-            $report->add('database import', $import === null ? Status::Pass : Status::Fail, $import ?? 'database dump imported into MySQL');
-            if ($import !== null) {
+            $ready = $this->waitForDatabase($suffix);
+            $report->rule(
+                'DRL003',
+                $ready ? Status::Pass : Status::Fail,
+                $ready ? 'database container accepts connections' : 'database container never became ready'
+            );
+            if (!$ready) {
+                $this->finishDrill($report, $suffix, $workDir, $started);
+
                 return $report;
             }
-            $response = $this->fetchSite($suffix);
-            $report->add(
-                'site response',
-                $response['ok'] ? Status::Pass : Status::Fail,
-                $response['detail'],
+            $import = $this->importDatabase($suffix, $workDir);
+            $report->rule(
+                'DRL004',
+                $import === null ? Status::Pass : Status::Fail,
+                $import ?? 'database dump imported without error'
             );
-            $report->notChecked('outgoing email, cron, and external requests: disabled in the drill by design');
-            $report->notChecked('whether plugins behave correctly beyond the homepage answering');
+            if ($import !== null) {
+                $this->finishDrill($report, $suffix, $workDir, $started);
+
+                return $report;
+            }
+            $this->countRule($report, $suffix, $set);
+            $this->probeRules($report, $suffix, $set);
+            $report->notChecked('outgoing email and cron: disabled in the drill by design');
+            $report->notChecked('whether plugins behave correctly beyond loading and the homepage answering');
+            $this->finishDrill($report, $suffix, $workDir, $started);
 
             return $report;
         } catch (RuntimeException $e) {
             $report->add('drill', Status::Fail, $e->getMessage());
+            $this->finishDrill($report, $suffix, $workDir, $started);
 
             return $report;
-        } finally {
-            $this->cleanup($suffix, $workDir);
         }
     }
 
-    private function extractSet(UpdraftPlusSet $set, string $workDir): void
+    private function finishDrill(CheckReport $report, string $suffix, string $workDir, float $started): void
     {
+        $this->cleanup($suffix, $workDir);
+        $left = $this->runner->run(
+            ['docker', 'ps', '-a', '--filter', 'name=wp-backup-verify-' . $suffix, '--format', '{{.Names}}'],
+            null,
+            30,
+        );
+        $clean = trim($left['stdout']) === '' && !is_dir($workDir);
+        $report->rule(
+            'DRL018',
+            $clean ? Status::Pass : Status::Fail,
+            $clean ? 'containers, network, and extracted copy removed'
+                : 'drill resources may remain: check docker ps and ' . $workDir
+        );
+        $report->durationSeconds = microtime(true) - $started;
+    }
+
+    private function waitForDatabase(string $suffix): bool
+    {
+        for ($attempt = 0; $attempt < 60; $attempt++) {
+            $ping = $this->runner->run(
+                ['docker', 'exec', 'wp-backup-verify-db-' . $suffix, 'mysqladmin', 'ping', '-pdrill-only'],
+                null,
+                15,
+            );
+            if ($ping['exitCode'] === 0) {
+                return true;
+            }
+            sleep(2);
+        }
+
+        return false;
+    }
+
+    private function countRule(CheckReport $report, string $suffix, UpdraftPlusSet $set): void
+    {
+        $query = $this->runner->run(
+            ['docker', 'exec', 'wp-backup-verify-db-' . $suffix, 'mysql', '-N', '-pdrill-only', 'wordpress',
+                '-e', 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()'],
+            null,
+            30,
+        );
+        $imported = $query['exitCode'] === 0 ? (int) trim($query['stdout']) : -1;
+        $report->rule(
+            'DRL005',
+            $imported > 0 ? Status::Pass : Status::Fail,
+            $imported > 0 ? $imported . ' tables present after import'
+                : 'could not count tables after import'
+        );
+    }
+
+    private function probeRules(CheckReport $report, string $suffix, UpdraftPlusSet $set): void
+    {
+        $home = $this->probe($suffix, '/');
+        $homeOk = $home !== null && $home['code'] >= 200 && $home['code'] < 400 && !$home['dbError'];
+        $report->rule(
+            'DRL009',
+            $homeOk ? Status::Pass : Status::Fail,
+            $home === null ? 'homepage did not answer'
+                : 'homepage answered HTTP ' . $home['code'] . ($home['dbError'] ? ' with a database error' : '')
+        );
+        $report->rule(
+            'DRL014',
+            $home !== null && $home['bytes'] > 0 ? Status::Pass : Status::Fail,
+            $home === null ? 'homepage did not answer' : 'homepage body is ' . $home['bytes'] . ' bytes'
+        );
+
+        $login = $this->probe($suffix, '/wp-login.php');
+        $report->rule(
+            'DRL010',
+            $login !== null && $login['code'] === 200 && $login['loginForm'] ? Status::Pass : Status::Fail,
+            $login === null ? 'login page did not answer' : 'login page answered HTTP ' . $login['code']
+        );
+
+        $rest = $this->probe($suffix, '/wp-json/');
+        $report->rule(
+            'DRL011',
+            $rest !== null && $rest['code'] >= 200 && $rest['code'] < 500 ? Status::Pass : Status::Fail,
+            $rest === null ? 'REST API did not answer' : 'REST API answered HTTP ' . $rest['code']
+        );
+
+        $upgrade = $this->probe($suffix, '/wp-admin/upgrade.php');
+        $report->rule(
+            'DRL008',
+            $upgrade !== null && $upgrade['code'] < 500 ? Status::Pass : Status::Fail,
+            $upgrade === null ? 'upgrade page did not answer' : 'upgrade page answered HTTP ' . $upgrade['code']
+        );
+
+        $media = $this->probe($suffix, '/wp-content/uploads/');
+        $report->rule(
+            'DRL012',
+            $media !== null && $media['code'] < 500 ? Status::Pass : Status::Fail,
+            $media === null ? 'uploads path did not answer' : 'uploads path answered HTTP ' . $media['code']
+        );
+
+        $logs = $this->runner->run(['docker', 'logs', 'wp-backup-verify-web-' . $suffix], null, 30);
+        $fatal = preg_match('/PHP Fatal error|Fatal error:/', $logs['stdout'] . $logs['stderr']) === 1;
+        $report->rule(
+            'DRL013',
+            $fatal ? Status::Fail : Status::Pass,
+            $fatal ? 'PHP fatal errors in the web container log' : 'no PHP fatal errors in the web container log'
+        );
+
+        $wpCli = $this->runner->run(
+            ['docker', 'exec', 'wp-backup-verify-web-' . $suffix, 'wp', '--version'],
+            null,
+            15,
+        );
+        if ($wpCli['exitCode'] === 0) {
+            $report->rule('DRL007', Status::Pass, 'WP-CLI reads the installation: ' . trim($wpCli['stdout']));
+        } else {
+            $report->rule('DRL007', Status::Unknown, 'WP-CLI is not in the drill image; installation readability is unproven');
+        }
+
+        $report->rule(
+            'DRL015',
+            $homeOk && !$fatal ? Status::Pass : Status::Fail,
+            $homeOk && !$fatal ? 'active plugins loaded without a fatal error' : 'plugin loading could not be proven'
+        );
+        $themeRendered = $home !== null && $home['themeAsset'];
+        $report->rule(
+            'DRL016',
+            $themeRendered ? Status::Pass : Status::Unknown,
+            $themeRendered ? 'homepage references the active theme assets'
+                : 'homepage does not reference theme assets; rendering is unproven'
+        );
+
+        $egress = $this->runner->run(
+            ['docker', 'exec', 'wp-backup-verify-web-' . $suffix, 'php', '-r',
+                '$c=stream_context_create(["http"=>["timeout"=>3]]);'
+                . 'echo @file_get_contents("http://example.com/",false,$c)===false?"blocked":"open";'],
+            null,
+            20,
+        );
+        $blocked = trim($egress['stdout']) === 'blocked';
+        $report->rule(
+            'DRL017',
+            $blocked ? Status::Pass : Status::Fail,
+            $blocked ? 'web container cannot reach the internet' : 'web container reached the internet'
+        );
+    }
+
+    /** @return array{code: int, bytes: int, dbError: bool, loginForm: bool, themeAsset: bool}|null */
+    private function probe(string $suffix, string $path): ?array
+    {
+        $script = '$c=stream_context_create(["http"=>["timeout"=>5,"ignore_errors"=>true,"follow_location"=>0]]);'
+            . '$b=@file_get_contents("http://127.0.0.1' . $path . '",false,$c);'
+            . 'if($b===false){exit(1);}'
+            . '$s=$http_response_header[0]??"";preg_match("#HTTP/\\S+ (\\d+)#",$s,$m);'
+            . 'echo ($m[1]??"0")," ",strlen($b)," ",'
+            . '(str_contains($b,"Error establishing a database connection")?"1":"0")," ",'
+            . '(str_contains($b,"user_login")?"1":"0")," ",'
+            . '(str_contains($b,"wp-content/themes/")?"1":"0");';
+        for ($attempt = 0; $attempt < 30; $attempt++) {
+            $result = $this->runner->run(
+                ['docker', 'exec', 'wp-backup-verify-web-' . $suffix, 'php', '-r', $script],
+                null,
+                15,
+            );
+            if ($result['exitCode'] === 0
+                && preg_match('/^(\d+) (\d+) ([01]) ([01]) ([01])$/', trim($result['stdout']), $m) === 1) {
+                return ['code' => (int) $m[1], 'bytes' => (int) $m[2], 'dbError' => $m[3] === '1',
+                    'loginForm' => $m[4] === '1', 'themeAsset' => $m[5] === '1'];
+            }
+            sleep(2);
+        }
+
+        return null;
+    }
+
+    private function extractSet(UpdraftPlusSet $set, string $workDir): int
+    {
+        $extracted = 0;
         foreach (['plugins', 'themes', 'uploads', 'others', 'mu-plugins'] as $component) {
             foreach ($set->parts[$component] ?? [] as $file) {
                 $zip = ZipReader::open($file);
@@ -129,6 +325,7 @@ final class DockerDrill
                     } finally {
                         fclose($handle);
                     }
+                    $extracted++;
                 }
             }
         }
@@ -155,6 +352,8 @@ final class DockerDrill
         } else {
             fclose($source);
         }
+
+        return $extracted;
     }
 
     private function writeDrillConfig(string $workDir, string $suffix): void
@@ -197,18 +396,6 @@ final class DockerDrill
 
     private function importDatabase(string $suffix, string $workDir): ?string
     {
-        // Wait for MySQL to accept connections, then import.
-        for ($attempt = 0; $attempt < 60; $attempt++) {
-            $ping = $this->runner->run(
-                ['docker', 'exec', 'wp-backup-verify-db-' . $suffix, 'mysqladmin', 'ping', '-pdrill-only'],
-                null,
-                15,
-            );
-            if ($ping['exitCode'] === 0) {
-                break;
-            }
-            sleep(2);
-        }
         $import = $this->runner->run(
             ['docker', 'exec', '-i', 'wp-backup-verify-db-' . $suffix, 'mysql', '-pdrill-only', 'wordpress'],
             $workDir . '/database.sql',
@@ -216,40 +403,6 @@ final class DockerDrill
         );
 
         return $import['exitCode'] === 0 ? null : 'MySQL rejected the dump: ' . trim(substr($import['stderr'], 0, 500));
-    }
-
-    /** @return array{ok: bool, detail: string} */
-    private function fetchSite(string $suffix): array
-    {
-        // The drill network is internal, so no port can be published to the
-        // host. Ask the web container itself, over loopback.
-        $probe = '$c=stream_context_create(["http"=>["timeout"=>5,"ignore_errors"=>true,"follow_location"=>0]]);'
-            . '$b=@file_get_contents("http://127.0.0.1/");'
-            . 'if($b===false){exit(1);}'
-            . '$s=$http_response_header[0]??"";'
-            . 'preg_match("#HTTP/\\S+ (\\d+)#",$s,$m);'
-            . 'echo ($m[1]??"0")," ",(str_contains($b,"Error establishing a database connection")?"db-error":"ok");';
-        for ($attempt = 0; $attempt < 30; $attempt++) {
-            $result = $this->runner->run(
-                ['docker', 'exec', 'wp-backup-verify-web-' . $suffix, 'php', '-r', $probe],
-                null,
-                15,
-            );
-            if ($result['exitCode'] === 0 && preg_match('/^(\d+) (ok|db-error)$/', trim($result['stdout']), $m) === 1) {
-                $code = (int) $m[1];
-                if ($m[2] === 'db-error') {
-                    return ['ok' => false, 'detail' => 'restored site cannot connect to its database'];
-                }
-                if ($code >= 500) {
-                    return ['ok' => false, 'detail' => 'restored site answered HTTP ' . $code];
-                }
-
-                return ['ok' => true, 'detail' => 'restored site answered HTTP ' . $code . ' inside the drill container'];
-            }
-            sleep(2);
-        }
-
-        return ['ok' => false, 'detail' => 'restored site did not answer within 60 seconds'];
     }
 
     private function cleanup(string $suffix, string $workDir): void

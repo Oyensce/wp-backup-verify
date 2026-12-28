@@ -60,6 +60,10 @@ jobs:
 
   drill:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db-image: ['mysql:8.4', 'mariadb:11.4']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up PHP
@@ -70,6 +74,8 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction
       - name: Build PHAR and drill a dummy backup set
+        env:
+          WP_BACKUP_VERIFY_DB_IMAGE: ${{ matrix.db-image }}
         run: |
           php -d phar.readonly=0 tools/build-phar.php wp-backup-verify.phar
           php -r 'require "vendor/autoload.php"; Oyensce\WpBackupVerify\Tests\Fixtures\FixtureBuilder::healthySet("demo-backups");'

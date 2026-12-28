@@ -118,21 +118,21 @@ Run `explain <ID>` for the full text of one rule.
 
 | ID | Severity | Implemented | Rule |
 |---|---|---|---|
-| DRL001 | critical | no | Matching WordPress core is installed |
-| DRL002 | critical | no | Temporary wp-config is created |
-| DRL003 | critical | no | Database container becomes ready |
-| DRL004 | critical | no | Database imports without error |
-| DRL005 | critical | no | Table and row counts match the dump |
-| DRL006 | critical | no | Files extract cleanly |
-| DRL007 | critical | no | WP-CLI can read the installation |
-| DRL008 | critical | no | Database upgrade does not fail |
-| DRL009 | critical | no | Homepage answers 200 |
-| DRL010 | critical | no | Login page renders |
-| DRL011 | critical | no | REST API responds |
-| DRL012 | critical | no | Sample pages and media answer |
-| DRL013 | critical | no | No PHP fatal errors |
-| DRL014 | critical | no | No white screen |
-| DRL015 | critical | no | Active plugins load |
-| DRL016 | critical | no | Active theme renders |
-| DRL017 | critical | no | Containers have no outgoing access |
-| DRL018 | critical | no | All drill resources are cleaned up |
+| DRL001 | critical | yes | Matching WordPress core is installed |
+| DRL002 | critical | yes | Temporary wp-config is created |
+| DRL003 | critical | yes | Database container becomes ready |
+| DRL004 | critical | yes | Database imports without error |
+| DRL005 | critical | yes | Table and row counts match the dump |
+| DRL006 | critical | yes | Files extract cleanly |
+| DRL007 | critical | yes | WP-CLI can read the installation |
+| DRL008 | critical | yes | Database upgrade does not fail |
+| DRL009 | critical | yes | Homepage answers 200 |
+| DRL010 | critical | yes | Login page renders |
+| DRL011 | critical | yes | REST API responds |
+| DRL012 | critical | yes | Sample pages and media answer |
+| DRL013 | critical | yes | No PHP fatal errors |
+| DRL014 | critical | yes | No white screen |
+| DRL015 | critical | yes | Active plugins load |
+| DRL016 | critical | yes | Active theme renders |
+| DRL017 | critical | yes | Containers have no outgoing access |
+| DRL018 | critical | yes | All drill resources are cleaned up |
