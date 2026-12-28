@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.3', '8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: json, zlib, zip, phar
+      - name: Install dependencies
+        run: composer install --no-interaction
+      - name: Audit dependencies
+        run: composer audit
+      - name: Check code style
+        run: PHP_CS_FIXER_IGNORE_ENV=1 vendor/bin/php-cs-fixer fix --dry-run --diff
+      - name: Static analysis
+        run: vendor/bin/phpstan analyse --no-progress
+      - name: Run tests
+        run: vendor/bin/phpunit
+
+  phar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.3'
+          extensions: json, zlib, zip, phar
+      - name: Install dependencies
+        run: composer install --no-interaction
+      - name: Build PHAR and run it from a clean folder
+        run: |
+          php -d phar.readonly=0 tools/build-phar.php wp-backup-verify.phar
+          sha256sum wp-backup-verify.phar > wp-backup-verify.phar.sha256
+          php -r 'require "vendor/autoload.php"; Oyensce\WpBackupVerify\Tests\Fixtures\FixtureBuilder::healthySet("demo-backups");'
+          mkdir phar-check && cp wp-backup-verify.phar phar-check/ && cp -r demo-backups phar-check/backups
+          cd phar-check && php wp-backup-verify.phar --version && php wp-backup-verify.phar verify backups
+      - name: Upload PHAR
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wp-backup-verify-phar
+          path: |
+            wp-backup-verify.phar
+            wp-backup-verify.phar.sha256
+
+  drill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.3'
+          extensions: json, zlib, zip, phar
+      - name: Install dependencies
+        run: composer install --no-interaction
+      - name: Build PHAR and drill a dummy backup set
+        run: |
+          php -d phar.readonly=0 tools/build-phar.php wp-backup-verify.phar
+          php -r 'require "vendor/autoload.php"; Oyensce\WpBackupVerify\Tests\Fixtures\FixtureBuilder::healthySet("demo-backups");'
+          php wp-backup-verify.phar drill demo-backups
