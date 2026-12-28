@@ -237,8 +237,7 @@ final class DockerDrill
         // same extracted copy on the same internal network.
         $wpCli = $this->runner->run(
             ['docker', 'run', '--rm', '--network', 'wp-backup-verify-' . $suffix,
-                '-v', $workDir . '/wp-content:/var/www/html/wp-content',
-                '-v', $workDir . '/wp-config.php:/var/www/html/wp-config.php:ro',
+                '--volumes-from', 'wp-backup-verify-web-' . $suffix,
                 'wordpress:cli', 'wp', 'core', 'is-installed'],
             null,
             300,
