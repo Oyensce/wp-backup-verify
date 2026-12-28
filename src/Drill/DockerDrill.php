@@ -28,6 +28,11 @@ final class DockerDrill
     public static function plan(string $suffix, string $workDir, string $dbImage = self::MYSQL_IMAGE): array
     {
         return [
+            // Pull first, while the host still has its normal network; the
+            // drill containers themselves only get the internal network.
+            ['docker', 'pull', $dbImage],
+            ['docker', 'pull', self::WORDPRESS_IMAGE],
+            ['docker', 'pull', 'wordpress:cli'],
             ['docker', 'network', 'create', '--internal', 'wp-backup-verify-' . $suffix],
             ['docker', 'run', '-d', '--name', 'wp-backup-verify-db-' . $suffix,
                 '--network', 'wp-backup-verify-' . $suffix,
