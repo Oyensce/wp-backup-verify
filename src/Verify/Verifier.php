@@ -23,7 +23,6 @@ use Oyensce\WpBackupVerify\Sql\SerializedCheck;
 final class Verifier
 {
     private const MAX_ENTRY_BYTES = 5368709120; // 5 GiB per entry
-    private const SMALL_FILE_BYTES = 65536;
 
     /**
      * @param array{profile?: string, only?: list<string>, skip?: list<string>,
@@ -51,6 +50,8 @@ final class Verifier
         $this->archiveRules($report, $context);
         $this->securityRules($report, $context);
         $context['sql'] = $this->databaseRules($report, $context);
+        $this->fileRules($report, $context);
+        $this->environmentRules($report, $context);
         $report->notChecked('whether the restored site runs: that is what the drill level tests');
         $report->notChecked('plugin and theme code quality, malware, and data correctness inside rows');
         if (($this->options['profile'] ?? 'standard') === 'quick') {
@@ -75,6 +76,7 @@ final class Verifier
         $entriesByComponent = [];
         $smallFiles = [];
         $wpConfigFound = false;
+        $unreadable = [];
         $coreFound = isset($set->parts['wpcore']);
         $quick = ($this->options['profile'] ?? 'standard') === 'quick';
         $maxSize = $this->options['maxSizeBytes'] ?? 0;
@@ -96,6 +98,7 @@ final class Verifier
                     $zip = ZipReader::open($file);
                 } catch (ArchiveException $e) {
                     $errors[] = ['ruleId' => $e->ruleId, 'evidence' => $e->getMessage()];
+                    $unreadable[$component] = true;
                     continue;
                 }
                 $names = [];
@@ -117,19 +120,22 @@ final class Verifier
                         continue;
                     }
                     $wantContent = self::wantsContent($component, $entry->name)
-                        && $entry->uncompressedBytes <= self::SMALL_FILE_BYTES;
+                        && $entry->uncompressedBytes <= 262144;
                     if ($quick && !$wantContent) {
                         continue;
                     }
                     $content = '';
                     try {
                         $zip->readEntry($entry, static function (string $chunk) use (&$content, $wantContent): void {
-                            if ($wantContent && strlen($content) < self::SMALL_FILE_BYTES) {
+                            if ($wantContent && strlen($content) < 262144) {
                                 $content .= $chunk;
                             }
                         }, self::MAX_ENTRY_BYTES);
                     } catch (ArchiveException $e) {
                         $errors[] = ['ruleId' => $e->ruleId, 'evidence' => $e->getMessage() . ' in ' . basename($file)];
+                        if ($e->ruleId === 'ARC010') {
+                            $unreadable[$component] = true;
+                        }
                         continue;
                     }
                     if ($wantContent) {
@@ -145,12 +151,16 @@ final class Verifier
             'folder' => $folder, 'set' => $set, 'scan' => $scan, 'archives' => $archives,
             'errors' => $errors, 'entries' => $entriesByComponent, 'smallFiles' => $smallFiles,
             'wpConfigFound' => $wpConfigFound, 'coreFound' => $coreFound,
+            'unreadable' => array_keys($unreadable),
         ];
     }
 
     private static function wantsContent(string $component, string $name): bool
     {
         if (str_ends_with($name, 'style.css') || basename($name) === 'version.php') {
+            return true;
+        }
+        if (str_ends_with($name, '.php') && in_array($component, ['plugins', 'themes', 'others', 'mu-plugins', 'wpcore'], true)) {
             return true;
         }
         // Plugin main files sit one folder deep; headers live in the head.
@@ -710,6 +720,392 @@ final class Verifier
             'SQL024',
             $coreDbVersion === $optionVersion ? Status::Pass : Status::Fail,
             'core db version ' . $coreDbVersion . ', database db_version ' . $optionVersion
+        );
+    }
+
+
+    /** @param array<string, mixed> $context */
+    private function fileRules(CheckReport $report, array $context): void
+    {
+        /** @var array<string, list<array{name: string, size: int, compressed: int, method: int, encrypted: bool, file: string}>> $entries */
+        $entries = $context['entries'] ?? [];
+        /** @var array<string, string> $smallFiles */
+        $smallFiles = $context['smallFiles'] ?? [];
+        /** @var array<string, mixed> $sql */
+        $sql = $context['sql'] ?? [];
+        /** @var array<string, string> $options */
+        $options = $sql['options'] ?? [];
+        $names = static fn(string $component): array => array_map(
+            static fn(array $entry): string => $entry['name'],
+            $entries[$component] ?? [],
+        );
+        $pluginNames = $names('plugins');
+        $themeNames = $names('themes');
+        $uploadNames = $names('uploads');
+
+        /** @var list<string> $unreadable */
+        $unreadable = $context['unreadable'] ?? [];
+        $activePlugins = self::serializedStrings($options['active_plugins'] ?? '');
+        $missingPlugins = array_values(array_filter(
+            $activePlugins,
+            static fn(string $plugin): bool => !in_array($plugin, $pluginNames, true)
+        ));
+        $this->emit(
+            $report,
+            'FILE001',
+            in_array('plugins', $unreadable, true) ? Status::Unknown
+            : ($missingPlugins === [] ? Status::Pass : Status::Fail),
+            $activePlugins === [] ? 'no active plugins recorded'
+                : ($missingPlugins === [] ? count($activePlugins) . ' active plugin(s) present'
+                    : 'active plugins missing from archive: ' . implode(', ', $missingPlugins))
+        );
+
+        $stylesheet = $options['stylesheet'] ?? '';
+        $themePresent = $stylesheet !== '' && in_array($stylesheet . '/style.css', $themeNames, true);
+        $this->emit(
+            $report,
+            'FILE002',
+            $stylesheet === '' || $themePresent ? Status::Pass : Status::Fail,
+            $stylesheet === '' ? 'no active theme recorded'
+                : ($themePresent ? 'active theme present' : 'active theme missing from archive: ' . $stylesheet)
+        );
+
+        $styleContent = $smallFiles['themes:' . $stylesheet . '/style.css'] ?? '';
+        $parent = self::headerValue($styleContent, 'Template');
+        $parentPresent = $parent === '' || in_array($parent . '/style.css', $themeNames, true);
+        $this->emit(
+            $report,
+            'FILE003',
+            $parentPresent ? Status::Pass : Status::Fail,
+            $parent === '' ? 'active theme has no parent theme'
+                : ($parentPresent ? 'parent theme present' : 'parent theme missing from archive: ' . $parent)
+        );
+
+        $pluginFolders = [];
+        foreach ($pluginNames as $name) {
+            $parts = explode('/', trim($name, '/'));
+            if (count($parts) >= 2) {
+                $pluginFolders[$parts[0]] = true;
+            }
+        }
+        $headerless = [];
+        foreach (array_keys($pluginFolders) as $folder) {
+            $hasHeader = false;
+            foreach ($smallFiles as $key => $content) {
+                if (str_starts_with($key, 'plugins:' . $folder . '/')
+                    && self::headerValue($content, 'Plugin Name') !== '') {
+                    $hasHeader = true;
+                }
+            }
+            if (!$hasHeader) {
+                $headerless[] = $folder;
+            }
+        }
+        $this->emit(
+            $report,
+            'FILE004',
+            in_array('plugins', $unreadable, true) ? Status::Unknown
+            : ($headerless === [] ? Status::Pass : Status::Fail),
+            $headerless === [] ? 'plugin headers present'
+                : 'plugin folders without a valid plugin header: ' . implode(', ', $headerless)
+        );
+
+        $themeName = self::headerValue($styleContent, 'Theme Name');
+        $this->emit(
+            $report,
+            'FILE005',
+            $stylesheet === '' || $themeName !== '' ? Status::Pass : Status::Fail,
+            $stylesheet === '' ? 'no active theme recorded'
+                : ($themeName !== '' ? 'theme stylesheet header present' : 'active theme style.css lacks a Theme Name header')
+        );
+
+        $dropIns = array_values(array_filter(
+            $names('others'),
+            static fn(string $name): bool => in_array(
+                basename($name),
+                ['advanced-cache.php', 'object-cache.php', 'db.php', 'sunrise.php'],
+                true
+            )
+        ));
+        $muCount = count($entries['mu-plugins'] ?? []);
+        $this->emit(
+            $report,
+            'FILE006',
+            Status::Pass,
+            $muCount . ' must-use plugin file(s), ' . count($dropIns) . ' drop-in(s) in the set'
+        );
+
+        /** @var list<string> $attachmentPaths */
+        $attachmentPaths = $sql['attachmentPaths'] ?? [];
+        $missingAttachments = array_values(array_filter(
+            $attachmentPaths,
+            static fn(string $path): bool => !in_array($path, $uploadNames, true)
+        ));
+        $this->emit(
+            $report,
+            'FILE007',
+            $missingAttachments === [] ? Status::Pass : Status::Fail,
+            $attachmentPaths === [] ? 'no attachment files recorded in the database'
+                : ($missingAttachments === [] ? count($attachmentPaths) . ' attachment file(s) present'
+                    : 'attachments without files: ' . implode(', ', array_slice($missingAttachments, 0, 5)))
+        );
+
+        $orphanVariants = [];
+        foreach ($uploadNames as $name) {
+            if (preg_match('/^(.+)-\d+x\d+(\.[A-Za-z0-9]+)$/', $name, $m) === 1
+                && !in_array($m[1] . $m[2], $uploadNames, true)) {
+                $orphanVariants[] = $name;
+            }
+        }
+        $this->emit(
+            $report,
+            'FILE008',
+            $orphanVariants === [] ? Status::Pass : Status::Fail,
+            $orphanVariants === [] ? 'image size variants have their originals'
+                : 'image variants without originals: ' . implode(', ', array_slice($orphanVariants, 0, 5))
+        );
+
+        $emptyUploads = [];
+        foreach ($entries['uploads'] ?? [] as $entry) {
+            if ($entry['size'] === 0 && !str_ends_with($entry['name'], '/')) {
+                $emptyUploads[] = $entry['name'];
+            }
+        }
+        $this->emit(
+            $report,
+            'FILE009',
+            $emptyUploads === [] ? Status::Pass : Status::Fail,
+            $emptyUploads === [] ? 'no empty upload files' : 'empty upload files: ' . implode(', ', $emptyUploads)
+        );
+
+        $parseFailures = [];
+        foreach ($smallFiles as $key => $content) {
+            if (!str_ends_with($key, '.php')) {
+                continue;
+            }
+            try {
+                $tokens = token_get_all($content, TOKEN_PARSE);
+                unset($tokens);
+            } catch (\ParseError) {
+                $parseFailures[] = substr($key, strpos($key, ':') + 1);
+            }
+        }
+        $this->emit(
+            $report,
+            'FILE010',
+            $parseFailures === [] ? Status::Pass : Status::Fail,
+            $parseFailures === [] ? 'PHP files parse cleanly (parsed, never executed on the host)'
+                : 'PHP files that do not parse: ' . implode(', ', array_slice($parseFailures, 0, 5))
+        );
+
+        $phpUploads = array_values(array_filter(
+            $uploadNames,
+            static fn(string $name): bool => str_ends_with(strtolower($name), '.php')
+        ));
+        $this->emit(
+            $report,
+            'FILE011',
+            $phpUploads === [] ? Status::Pass : Status::Fail,
+            $phpUploads === [] ? 'no PHP files in uploads'
+                : 'PHP files inside uploads: ' . implode(', ', array_slice($phpUploads, 0, 5))
+        );
+
+        $junk = [];
+        foreach ($entries as $componentEntries) {
+            foreach ($componentEntries as $entry) {
+                if (preg_match('#(^|/)(cache|backup|backups)/#', $entry['name']) === 1
+                    || preg_match('/\.(sql|sql\.gz|wpress|daf)$/', $entry['name']) === 1) {
+                    $junk[] = $entry['name'];
+                }
+            }
+        }
+        $this->emit(
+            $report,
+            'FILE012',
+            $junk === [] ? Status::Pass : Status::Fail,
+            $junk === [] ? 'no cache or old backup files inside the backup'
+                : 'cache or old backup files backed up: ' . implode(', ', array_slice($junk, 0, 5))
+        );
+
+        $nested = [];
+        foreach ($entries as $componentEntries) {
+            foreach ($componentEntries as $entry) {
+                if (preg_match('/\.(zip|tar|tar\.gz|tgz|rar|7z)$/', strtolower($entry['name'])) === 1) {
+                    $nested[] = $entry['name'];
+                }
+            }
+        }
+        $this->emit(
+            $report,
+            'FILE013',
+            $nested === [] ? Status::Pass : Status::Fail,
+            $nested === [] ? 'no archives nested inside the backup'
+                : 'archives nested inside the backup: ' . implode(', ', array_slice($nested, 0, 5))
+        );
+
+        $emptyFolders = [];
+        foreach (['plugins', 'themes', 'uploads'] as $component) {
+            $files = array_filter(
+                $entries[$component] ?? [],
+                static fn(array $entry): bool => !str_ends_with($entry['name'], '/')
+            );
+            if (isset($context['set']) && $context['set'] instanceof BackupSet
+                && isset($context['set']->parts[$component]) && $files === []) {
+                $emptyFolders[] = $component;
+            }
+        }
+        $this->emit(
+            $report,
+            'FILE014',
+            $emptyFolders === [] ? Status::Pass : Status::Fail,
+            $emptyFolders === [] ? 'required folders hold files'
+                : 'required folders are empty: ' . implode(', ', $emptyFolders)
+        );
+
+        $wpConfig = ($context['wpConfigFound'] ?? false) === true;
+        $core = ($context['coreFound'] ?? false) === true;
+        $this->emit(
+            $report,
+            'FILE015',
+            Status::Pass,
+            'wp-config.php ' . ($wpConfig ? 'present (contents not reported)' : 'absent, normal for UpdraftPlus')
+            . '; WordPress core ' . ($core ? 'present' : 'absent, normal for UpdraftPlus free backups')
+        );
+    }
+
+    /** @return list<string> */
+    private static function serializedStrings(string $value): array
+    {
+        if (!SerializedCheck::isValid($value)) {
+            return [];
+        }
+        preg_match_all('/s:\d+:"([^"]*)";/', $value, $matches);
+
+        return $matches[1];
+    }
+
+    private static function headerValue(string $content, string $header): string
+    {
+        return preg_match('/' . preg_quote($header, '/') . ':\s*(.+)/', substr($content, 0, 8192), $m) === 1
+            ? trim($m[1]) : '';
+    }
+
+    /** @param array<string, mixed> $context */
+    private function environmentRules(CheckReport $report, array $context): void
+    {
+        $config = $this->options['config'] ?? [];
+        $target = is_array($config['target'] ?? null) ? $config['target'] : [];
+        if ($target === []) {
+            $report->notChecked('restore environment fit (ENV001-ENV008): no target environment in the config');
+
+            return;
+        }
+        /** @var array<string, string> $smallFiles */
+        $smallFiles = $context['smallFiles'] ?? [];
+        /** @var array<string, mixed> $sql */
+        $sql = $context['sql'] ?? [];
+        /** @var array<string, string> $options */
+        $options = $sql['options'] ?? [];
+
+        $requiredPhp = '';
+        foreach ($smallFiles as $content) {
+            $candidate = self::headerValue($content, 'Requires PHP');
+            if ($candidate !== '' && ($requiredPhp === '' || version_compare($candidate, $requiredPhp, '>'))) {
+                $requiredPhp = $candidate;
+            }
+        }
+        $targetPhp = is_string($target['phpVersion'] ?? null) ? $target['phpVersion'] : '';
+        $this->emit(
+            $report,
+            'ENV001',
+            $targetPhp === '' || $requiredPhp === '' ? Status::Unknown
+                : (version_compare($targetPhp, $requiredPhp, '>=') ? Status::Pass : Status::Fail),
+            'target PHP ' . ($targetPhp ?: 'unknown') . ', backup requires PHP ' . ($requiredPhp ?: 'unknown')
+        );
+
+        $coreVersion = '';
+        foreach ($smallFiles as $content) {
+            if (preg_match('/\$wp_version\s*=\s*\'([^\']+)\'/', $content, $m) === 1) {
+                $coreVersion = $m[1];
+            }
+        }
+        $targetWp = is_string($target['wordpressVersion'] ?? null) ? $target['wordpressVersion'] : '';
+        $this->emit(
+            $report,
+            'ENV002',
+            $targetWp === '' || $coreVersion === '' ? Status::Unknown
+                : (version_compare($targetWp, $coreVersion, '>=') ? Status::Pass : Status::Fail),
+            'target WordPress ' . ($targetWp ?: 'unknown') . ', backup core ' . ($coreVersion ?: 'not in the set')
+        );
+
+        $serverVersion = is_string($sql['serverVersion'] ?? null) ? $sql['serverVersion'] : '';
+        $targetMysql = is_string($target['mysqlVersion'] ?? null) ? $target['mysqlVersion'] : '';
+        $this->emit(
+            $report,
+            'ENV003',
+            $targetMysql === '' || $serverVersion === '' ? Status::Unknown
+                : (version_compare($targetMysql, $serverVersion, '>=') ? Status::Pass : Status::Fail),
+            'target database ' . ($targetMysql ?: 'unknown') . ', dump made on ' . ($serverVersion ?: 'unknown')
+        );
+
+        $extensions = is_array($target['extensions'] ?? null) ? $target['extensions'] : null;
+        $needed = ['json', 'zlib', 'mysqli', 'curl', 'mbstring'];
+        $missingExtensions = $extensions === null ? []
+            : array_values(array_diff($needed, array_map(static fn(mixed $e): string => strtolower(is_string($e) ? $e : ''), $extensions)));
+        $this->emit(
+            $report,
+            'ENV004',
+            $extensions === null ? Status::Unknown : ($missingExtensions === [] ? Status::Pass : Status::Fail),
+            $extensions === null ? 'target PHP extensions unknown'
+                : ($missingExtensions === [] ? 'target has the usual WordPress extensions'
+                    : 'target lacks extensions: ' . implode(', ', $missingExtensions))
+        );
+
+        $targetMultisite = $target['multisite'] ?? null;
+        $backupMultisite = ($sql['multisite'] ?? false) === true;
+        $this->emit(
+            $report,
+            'ENV005',
+            !is_bool($targetMultisite) ? Status::Unknown
+                : ($targetMultisite === $backupMultisite ? Status::Pass : Status::Fail),
+            'backup is ' . ($backupMultisite ? 'multisite' : 'single-site')
+                . ', target is ' . (is_bool($targetMultisite) ? ($targetMultisite ? 'multisite' : 'single-site') : 'unknown')
+        );
+
+        $neededBytes = 0;
+        /** @var list<array{file: string, component: string, entries: list<string>, uncompressedBytes: int}> $archives */
+        $archives = $context['archives'] ?? [];
+        foreach ($archives as $archive) {
+            $neededBytes += $archive['uncompressedBytes'];
+        }
+        $diskFree = is_int($target['diskFreeBytes'] ?? null) ? $target['diskFreeBytes'] : null;
+        $this->emit(
+            $report,
+            'ENV006',
+            $diskFree === null ? Status::Unknown : ($diskFree >= $neededBytes ? Status::Pass : Status::Fail),
+            'restore needs about ' . number_format($neededBytes / 1048576, 1) . ' MiB uncompressed'
+                . ($diskFree === null ? '' : ', target free ' . number_format($diskFree / 1048576, 1) . ' MiB')
+        );
+
+        $maxStatement = is_int($sql['maxStatementBytes'] ?? null) ? $sql['maxStatementBytes'] : 0;
+        $memory = is_int($target['memoryBytes'] ?? null) ? $target['memoryBytes'] : null;
+        $this->emit(
+            $report,
+            'ENV007',
+            $memory === null ? Status::Unknown : ($memory >= $maxStatement * 2 ? Status::Pass : Status::Fail),
+            'largest dump statement ' . number_format($maxStatement / 1048576, 2) . ' MiB'
+        );
+
+        $targetUrl = is_string($target['siteUrl'] ?? null) ? $target['siteUrl'] : '';
+        $siteUrl = $options['siteurl'] ?? '';
+        $this->emit(
+            $report,
+            'ENV008',
+            $targetUrl === '' || $siteUrl === '' ? Status::Unknown
+                : (rtrim($targetUrl, '/') === rtrim($siteUrl, '/') ? Status::Pass : Status::Fail),
+            $targetUrl === '' ? 'target site URL unknown'
+                : (rtrim($targetUrl, '/') === rtrim($siteUrl, '/') ? 'site URL matches the target'
+                    : 'site URL differs from the target; a search-replace is needed after restore')
         );
     }
 

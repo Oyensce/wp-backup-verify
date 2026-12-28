@@ -58,6 +58,9 @@ final class DumpAnalyzer
 
     private string $dumpHeader = '';
 
+    /** @var list<string> attachment paths relative to uploads */
+    private array $attachmentPaths = [];
+
     public function feed(string $chunk): void
     {
         $this->bytes += strlen($chunk);
@@ -242,6 +245,7 @@ final class DumpAnalyzer
             'autoIncrementCollisions' => $autoIncrementCollisions,
             'multisite' => $multisiteSigns, 'multisiteMissing' => $multisiteMissing,
             'serverVersion' => $serverVersion,
+            'attachmentPaths' => $this->attachmentPaths,
         ];
     }
 
@@ -333,6 +337,13 @@ final class DumpAnalyzer
                         $this->serializedBroken++;
                     }
                 }
+            }
+        }
+        if (str_ends_with($table, '_postmeta') || $table === 'postmeta') {
+            $key = $byColumn['meta_key'] ?? null;
+            $value = $byColumn['meta_value'] ?? null;
+            if ($key === '_wp_attached_file' && is_string($value) && $value !== '') {
+                $this->attachmentPaths[] = $value;
             }
         }
         if (str_ends_with($table, '_usermeta') || $table === 'usermeta') {

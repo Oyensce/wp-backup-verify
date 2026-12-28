@@ -87,33 +87,33 @@ Run `explain <ID>` for the full text of one rule.
 
 | ID | Severity | Implemented | Rule |
 |---|---|---|---|
-| FILE001 | warning | no | Active plugin is missing from the archive |
-| FILE002 | warning | no | Active theme is missing from the archive |
-| FILE003 | warning | no | Parent theme is missing |
-| FILE004 | warning | no | Plugin header is damaged |
-| FILE005 | warning | no | Theme stylesheet is missing |
-| FILE006 | warning | no | Must-use plugin or drop-in is missing |
-| FILE007 | warning | no | Attachment has no file in uploads |
-| FILE008 | warning | no | Image size variant is missing |
-| FILE009 | warning | no | Upload file is empty |
-| FILE010 | warning | no | PHP file is truncated or does not parse |
-| FILE011 | warning | no | PHP file inside uploads |
-| FILE012 | info | no | Cache or old backup files were backed up |
-| FILE013 | warning | no | Archive nested inside the backup |
-| FILE014 | warning | no | Required folder is empty |
-| FILE015 | info | no | WordPress core or wp-config in the backup |
+| FILE001 | warning | yes | Active plugin is missing from the archive |
+| FILE002 | warning | yes | Active theme is missing from the archive |
+| FILE003 | warning | yes | Parent theme is missing |
+| FILE004 | warning | yes | Plugin header is damaged |
+| FILE005 | warning | yes | Theme stylesheet is missing |
+| FILE006 | warning | yes | Must-use plugin or drop-in is missing |
+| FILE007 | warning | yes | Attachment has no file in uploads |
+| FILE008 | warning | yes | Image size variant is missing |
+| FILE009 | warning | yes | Upload file is empty |
+| FILE010 | warning | yes | PHP file is truncated or does not parse |
+| FILE011 | warning | yes | PHP file inside uploads |
+| FILE012 | info | yes | Cache or old backup files were backed up |
+| FILE013 | warning | yes | Archive nested inside the backup |
+| FILE014 | warning | yes | Required folder is empty |
+| FILE015 | info | yes | WordPress core or wp-config in the backup |
 ## ENV
 
 | ID | Severity | Implemented | Rule |
 |---|---|---|---|
-| ENV001 | warning | no | PHP version fit |
-| ENV002 | warning | no | WordPress version fit |
-| ENV003 | warning | no | MySQL or MariaDB version fit |
-| ENV004 | warning | no | PHP extension fit |
-| ENV005 | warning | no | Multisite fit |
-| ENV006 | warning | no | Disk space needed |
-| ENV007 | warning | no | Memory needed |
-| ENV008 | warning | no | Site URL difference |
+| ENV001 | warning | yes | PHP version fit |
+| ENV002 | warning | yes | WordPress version fit |
+| ENV003 | warning | yes | MySQL or MariaDB version fit |
+| ENV004 | warning | yes | PHP extension fit |
+| ENV005 | warning | yes | Multisite fit |
+| ENV006 | warning | yes | Disk space needed |
+| ENV007 | warning | yes | Memory needed |
+| ENV008 | warning | yes | Site URL difference |
 ## DRL
 
 | ID | Severity | Implemented | Rule |

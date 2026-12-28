@@ -27,6 +27,7 @@ final class FixtureBuilder
             'users' => 'ID bigint NOT NULL, user_login varchar(60) NOT NULL, user_pass varchar(255) NOT NULL',
             'usermeta' => 'umeta_id bigint NOT NULL, user_id bigint NOT NULL, meta_key varchar(255), meta_value longtext',
             'posts' => 'ID bigint NOT NULL, post_title text, post_type varchar(20), guid varchar(255)',
+            'postmeta' => 'meta_id bigint NOT NULL, post_id bigint NOT NULL, meta_key varchar(255), meta_value longtext',
         ];
         foreach ($tables as $table) {
             $sql .= "CREATE TABLE `wp_{$table}` (" . ($columns[$table] ?? 'id bigint NOT NULL')

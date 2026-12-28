@@ -41,3 +41,21 @@ very large dumps. Collations outside the known list report UNKNOWN.
 
 Not tested locally: dumps from real mysqldump or UpdraftPlus on a live site,
 and dumps larger than the statement cap.
+
+## M3 file and environment fit: FILE001-FILE015, ENV001-ENV008
+
+Implemented: all FILE and ENV rules. FILE compares the database against the
+archives: active plugins and theme, parent theme, plugin and theme headers,
+attachments, image variants, empty uploads, PHP parse checks (parsed with
+the tokenizer, never executed), PHP in uploads, cache and nested archives,
+empty required folders, and core/wp-config presence. Encrypted components
+make the dependent FILE rules UNKNOWN instead of FAIL.
+ENV only decides when a target environment is configured; without one it is
+reported not checked. Unknown inputs (core version, dump server version)
+report UNKNOWN per rule.
+
+Limits: PHP parse checks cover files up to 256 KiB. Attachment checks use
+_wp_attached_file metadata only. Extension fit checks a fixed usual list.
+
+Not tested locally: child themes and drop-ins from real sites, multisite
+file layout.

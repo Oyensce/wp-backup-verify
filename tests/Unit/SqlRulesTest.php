@@ -103,8 +103,8 @@ final class SqlRulesTest extends TestCase
         $this->assertRuleFires('SQL019', static fn(string $sql): string => $sql
             . "CREATE DEFINER=`root`@`localhost` VIEW `wp_view` AS SELECT 1;\n");
         $this->assertRuleFires('SQL020', static fn(string $sql): string => str_replace(
-            'CREATE TABLE `wp_postmeta` (id bigint NOT NULL)',
-            'CREATE TABLE `wp_postmeta` (id bigint NOT NULL, FOREIGN KEY (id) REFERENCES `wp_ghost` (id))',
+            'meta_value longtext)',
+            'meta_value longtext, FOREIGN KEY (meta_id) REFERENCES `wp_ghost` (id))',
             $sql,
         ));
         $this->assertRuleFires('SQL021', static fn(string $sql): string => str_replace(
