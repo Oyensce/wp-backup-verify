@@ -78,3 +78,40 @@ answering; the exact code is in the evidence.
 Not tested locally: the drill itself needs Docker, which this machine does
 not have. The plan and the no-Docker UNKNOWN path are unit tested; the full
 drill is proven by the CI job, not locally.
+
+## M5 reports, profiles, compare, documentation, PHAR
+
+Implemented: text, JSON, HTML (single file, escaped, no external assets),
+and JUnit reports; `compare`, `report`, and `doctor` commands; profiles
+quick (structure only, CRC listed not checked), standard, and deep (adds a
+size-drop check against the previous set); `--only`, `--skip`, `--fail-on`,
+`--password-file` (ARC011, password never printed), `--max-size`,
+`--output`, `--quiet`, `--no-color`, and a JSON config file with unknown
+keys rejected. Guides for adding a format and a rule, a documented JSON
+schema, and an example config.
+
+All 103 catalog rules are implemented, with the stated limits: SQL024 and
+ENV rules decide only with the data they need, DRL007 is UNKNOWN without
+WP-CLI in the image, ARC011 needs ext-zip to test a password.
+
+Memory: verifying a set with a 16 MiB incompressible upload entry keeps the
+process peak within the test bound; archive and dump reading are streaming
+with capped statement and entry buffers.
+
+Not tested locally: drill against real Docker (CI covers MySQL and
+MariaDB), real UpdraftPlus sets, and PHP 8.4/8.6 (CI matrix covers them).
+
+Final local verification for M1-M5 (PHP 8.3.30 and 8.5.8):
+
+```text
+OK (45 tests, 525 assertions)          phpunit, both PHP versions
+[OK] No errors                         phpstan level max
+php-cs-fixer dry-run clean
+secret scan clean
+PHAR from an empty folder: version 0.2.0, healthy PASS exit 0,
+broken FAIL exit 1, foreign UNKNOWN exit 3, rules, explain, doctor,
+compare, HTML, JUnit, and JSON formats all exercised
+```
+
+Composer audit could not run locally (no composer binary on this machine);
+it runs in CI on every push and pull request.

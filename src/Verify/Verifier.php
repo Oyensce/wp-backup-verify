@@ -25,8 +25,7 @@ final class Verifier
     private const MAX_ENTRY_BYTES = 5368709120; // 5 GiB per entry
 
     /**
-     * @param array{profile?: string, only?: list<string>, skip?: list<string>,
-     *              maxSizeBytes?: int, password?: ?string, config?: array<string, mixed>} $options
+     * @param array<string, mixed> $options
      */
     public function __construct(private readonly array $options = []) {}
 
@@ -54,7 +53,18 @@ final class Verifier
         $this->environmentRules($report, $context);
         $report->notChecked('whether the restored site runs: that is what the drill level tests');
         $report->notChecked('plugin and theme code quality, malware, and data correctness inside rows');
-        if (($this->options['profile'] ?? 'standard') === 'quick') {
+        if ($this->profile() === 'deep' && count($scan['sets']) >= 2) {
+            $previous = $scan['sets'][count($scan['sets']) - 2];
+            $ratio = $previous->totalBytes() > 0 ? $set->totalBytes() / $previous->totalBytes() : 1.0;
+            if ($ratio < 0.5) {
+                $report->rule(
+                    'SET007',
+                    Status::Fail,
+                    'newest set is ' . round($ratio * 100) . '% of the previous set size; a drastic drop can mean a partial backup'
+                );
+            }
+        }
+        if ($this->profile() === 'quick') {
             $report->notChecked('entry CRC values: the quick profile reads archive structure only');
         }
         $report->durationSeconds = microtime(true) - $started;
@@ -78,8 +88,8 @@ final class Verifier
         $wpConfigFound = false;
         $unreadable = [];
         $coreFound = isset($set->parts['wpcore']);
-        $quick = ($this->options['profile'] ?? 'standard') === 'quick';
-        $maxSize = $this->options['maxSizeBytes'] ?? 0;
+        $quick = $this->profile() === 'quick';
+        $maxSize = is_int($this->options['maxSizeBytes'] ?? null) ? $this->options['maxSizeBytes'] : 0;
 
         foreach ($set->parts as $component => $files) {
             foreach ($files as $file) {
@@ -355,13 +365,11 @@ final class Verifier
             if (isset($byRule[$ruleId])) {
                 $status = $ruleId === 'ARC010' ? Status::Unknown : Status::Fail;
                 $this->emit($report, $ruleId, $status, implode('; ', array_slice($byRule[$ruleId], 0, 5)));
-            } elseif ($ruleId !== 'ARC004' || ($this->options['profile'] ?? 'standard') !== 'quick') {
+            } elseif ($ruleId !== 'ARC004' || $this->profile() !== 'quick') {
                 $this->emit($report, $ruleId, Status::Pass, $evidence);
             }
         }
-        if (($this->options['password'] ?? null) === null) {
-            $report->notChecked('archive password correctness (ARC011): no password was given');
-        }
+        $this->passwordRule($report, $context);
         $report->notChecked('tar structure (ARC006): UpdraftPlus sets carry no tar files');
     }
 
@@ -617,7 +625,7 @@ final class Verifier
             $invalidUtf8 === 0 ? Status::Pass : Status::Fail,
             $invalidUtf8 === 0 ? 'dump is valid UTF-8' : 'dump contains invalid UTF-8 bytes'
         );
-        $config = $this->options['config'] ?? [];
+        $config = $this->config();
         $packetLimit = is_int($config['maxPacketBytes'] ?? null) ? $config['maxPacketBytes'] : 67108864;
         $maxStatement = is_int($sql['maxStatementBytes'] ?? null) ? $sql['maxStatementBytes'] : 0;
         $this->emit(
@@ -993,7 +1001,7 @@ final class Verifier
     /** @param array<string, mixed> $context */
     private function environmentRules(CheckReport $report, array $context): void
     {
-        $config = $this->options['config'] ?? [];
+        $config = $this->config();
         $target = is_array($config['target'] ?? null) ? $config['target'] : [];
         if ($target === []) {
             $report->notChecked('restore environment fit (ENV001-ENV008): no target environment in the config');
@@ -1109,10 +1117,118 @@ final class Verifier
         );
     }
 
+
+    /** @param array<string, mixed> $context */
+    private function passwordRule(CheckReport $report, array $context): void
+    {
+        $password = $this->options['password'] ?? null;
+        if (!is_string($password) || $password === '') {
+            $report->notChecked('archive password correctness (ARC011): no password was given');
+
+            return;
+        }
+        /** @var BackupSet $set */
+        $set = $context['set'];
+        $encryptedFiles = [];
+        foreach ($set->parts as $component => $files) {
+            if ($component === 'db') {
+                continue;
+            }
+            foreach ($files as $file) {
+                try {
+                    foreach (ZipReader::open($file)->entries() as $entry) {
+                        if ($entry->isEncrypted()) {
+                            $encryptedFiles[] = $file;
+                            break;
+                        }
+                    }
+                } catch (ArchiveException) {
+                    // Already reported by the archive rules.
+                }
+            }
+        }
+        if ($encryptedFiles === []) {
+            $this->emit($report, 'ARC011', Status::Pass, 'no encrypted entries need the password');
+
+            return;
+        }
+        if (!class_exists(\ZipArchive::class)) {
+            $this->emit(
+                $report,
+                'ARC011',
+                Status::Unknown,
+                'ext-zip is missing, so the password cannot be tested on this machine'
+            );
+
+            return;
+        }
+        foreach ($encryptedFiles as $file) {
+            $zip = new \ZipArchive();
+            if ($zip->open($file) !== true) {
+                $this->emit($report, 'ARC011', Status::Unknown, 'cannot open ' . basename($file) . ' to test the password');
+
+                return;
+            }
+            $zip->setPassword($password);
+            $readable = false;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $stream = $zip->getStreamIndex($i);
+                if ($stream !== false) {
+                    $readable = fread($stream, 1) !== false;
+                    fclose($stream);
+                    break;
+                }
+            }
+            $zip->close();
+            if (!$readable) {
+                $this->emit($report, 'ARC011', Status::Fail, 'the given password does not open ' . basename($file));
+
+                return;
+            }
+        }
+        $this->emit($report, 'ARC011', Status::Pass, 'the given password opens the encrypted entries');
+    }
+
+
+    private function profile(): string
+    {
+        $profile = $this->options['profile'] ?? null;
+
+        return is_string($profile) ? $profile : 'standard';
+    }
+
+    /** @return array<string, mixed> */
+    private function config(): array
+    {
+        $config = $this->options['config'] ?? null;
+        if (!is_array($config)) {
+            return [];
+        }
+        $typed = [];
+        foreach ($config as $key => $value) {
+            if (is_string($key)) {
+                $typed[$key] = $value;
+            }
+        }
+
+        return $typed;
+    }
+
+    /** @return list<string> */
+    private function rulePatterns(string $key): array
+    {
+        $patterns = $this->options[$key] ?? null;
+        if (!is_array($patterns)) {
+            return [];
+        }
+
+        return array_values(array_filter($patterns, is_string(...)));
+    }
+
     private function emit(CheckReport $report, string $ruleId, Status $status, string $evidence): void
     {
-        $only = $this->options['only'] ?? [];
-        $skip = $this->options['skip'] ?? [];
+        $only = $this->rulePatterns('only');
+        $skip = $this->rulePatterns('skip');
         if ($only !== [] && !self::matches($ruleId, $only)) {
             return;
         }

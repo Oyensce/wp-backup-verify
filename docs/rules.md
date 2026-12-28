@@ -9,33 +9,33 @@ Run `explain <ID>` for the full text of one rule.
 
 | ID | Severity | Implemented | Rule |
 |---|---|---|---|
-| SET001 | critical | yes | Database component is missing |
-| SET002 | warning | yes | Plugins component is missing |
-| SET003 | warning | yes | Themes component is missing |
-| SET004 | warning | yes | Uploads component is missing |
-| SET005 | warning | yes | Others component is missing |
-| SET006 | critical | yes | Split archive part is missing |
+| SET001 | critical | yes | Database component present |
+| SET002 | warning | yes | Plugins component present |
+| SET003 | warning | yes | Themes component present |
+| SET004 | warning | yes | Uploads component present |
+| SET005 | warning | yes | Others component present |
+| SET006 | critical | yes | Split archive parts complete |
 | SET007 | info | yes | Files from more than one backup run share the folder |
-| SET008 | critical | yes | A backup file is empty |
+| SET008 | critical | yes | No empty backup files |
 | SET009 | info | yes | An unrecognized file sits in the backup folder |
-| SET010 | critical | yes | Duplicate component files for one part |
+| SET010 | critical | yes | No duplicate component files |
 | SET011 | critical | yes | Backup log reports an error |
 | SET012 | critical | yes | Backup log stops before completion |
 ## ARC
 
 | ID | Severity | Implemented | Rule |
 |---|---|---|---|
-| ARC001 | critical | yes | Archive header is damaged |
-| ARC002 | critical | yes | Archive is truncated |
-| ARC003 | critical | yes | Zip central directory is missing |
-| ARC004 | critical | yes | Entry CRC does not match |
-| ARC005 | critical | yes | Gzip trailer does not match |
-| ARC006 | critical | yes | Tar archive is truncated |
-| ARC007 | critical | yes | Entry size does not match its header |
+| ARC001 | critical | yes | Archive headers intact |
+| ARC002 | critical | yes | Archive not truncated |
+| ARC003 | critical | yes | Zip central directory present |
+| ARC004 | critical | yes | Entry CRC matches |
+| ARC005 | critical | yes | Gzip trailer matches |
+| ARC006 | critical | yes | Tar archive not truncated |
+| ARC007 | critical | yes | Entry size matches its header |
 | ARC008 | warning | yes | Duplicate entries inside one archive |
 | ARC009 | critical | yes | Compression method is not supported |
 | ARC010 | critical | yes | Archive is encrypted and no password was given |
-| ARC011 | critical | no | Archive password is wrong |
+| ARC011 | critical | yes | Archive password is wrong |
 | ARC012 | warning | yes | Entry name encoding is damaged |
 | ARC013 | critical | yes | Archive needs ZIP64 beyond the supported limit |
 | ARC014 | critical | yes | File extension does not match its content |
@@ -58,11 +58,11 @@ Run `explain <ID>` for the full text of one rule.
 
 | ID | Severity | Implemented | Rule |
 |---|---|---|---|
-| SQL001 | critical | yes | Database dump is empty |
+| SQL001 | critical | yes | Database dump not empty |
 | SQL002 | critical | yes | Dump ends in the middle of a statement |
 | SQL003 | critical | yes | String or comment is not closed |
 | SQL004 | warning | yes | End-of-dump marker is missing |
-| SQL005 | critical | yes | Core WordPress tables are missing |
+| SQL005 | critical | yes | Core WordPress tables present |
 | SQL006 | critical | yes | Table prefixes are mixed |
 | SQL007 | critical | yes | Insert targets a table that is never created |
 | SQL008 | critical | yes | Table is created more than once |
@@ -87,8 +87,8 @@ Run `explain <ID>` for the full text of one rule.
 
 | ID | Severity | Implemented | Rule |
 |---|---|---|---|
-| FILE001 | warning | yes | Active plugin is missing from the archive |
-| FILE002 | warning | yes | Active theme is missing from the archive |
+| FILE001 | warning | yes | Active plugins present in the archive |
+| FILE002 | warning | yes | Active theme present in the archive |
 | FILE003 | warning | yes | Parent theme is missing |
 | FILE004 | warning | yes | Plugin header is damaged |
 | FILE005 | warning | yes | Theme stylesheet is missing |

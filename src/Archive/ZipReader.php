@@ -80,7 +80,7 @@ final class ZipReader
                 throw new ArchiveException('ARC009', 'unsupported compression method ' . $entry->method . ' for entry: ' . $entry->name);
             }
             while ($remaining > 0) {
-                $chunk = fread($handle, min(262144, $remaining));
+                $chunk = fread($handle, min(65536, $remaining));
                 if ($chunk === false || $chunk === '') {
                     throw new ArchiveException('ARC002', 'archive ends early inside entry: ' . $entry->name);
                 }

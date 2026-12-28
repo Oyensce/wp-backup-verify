@@ -57,7 +57,7 @@ final class GzipReader
             $produced = 0;
             $remaining = $dataBytes;
             while ($remaining > 0) {
-                $chunk = fread($handle, min(262144, $remaining));
+                $chunk = fread($handle, min(65536, $remaining));
                 if ($chunk === false || $chunk === '') {
                     throw new ArchiveException('ARC002', 'gzip stream ends early: ' . basename($path));
                 }

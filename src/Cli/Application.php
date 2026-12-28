@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Oyensce\WpBackupVerify\Cli;
 
+use Oyensce\WpBackupVerify\Config\ConfigFile;
 use Oyensce\WpBackupVerify\Discovery\SetDiscovery;
 use Oyensce\WpBackupVerify\Drill\DockerDrill;
+use Oyensce\WpBackupVerify\Engine\Severity;
+use Oyensce\WpBackupVerify\Report\HtmlReporter;
 use Oyensce\WpBackupVerify\Report\JsonReporter;
+use Oyensce\WpBackupVerify\Report\JunitReporter;
 use Oyensce\WpBackupVerify\Report\TextReporter;
 use Oyensce\WpBackupVerify\Rule\Catalog;
 use Oyensce\WpBackupVerify\Verify\CheckReport;
@@ -15,7 +19,7 @@ use Oyensce\WpBackupVerify\Verify\Verifier;
 
 final class Application
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.2.0';
 
     public function __construct(
         private readonly ?string $programName = null,
@@ -41,19 +45,21 @@ final class Application
         }
         $rest = array_slice($arguments, 1);
         return match ($command) {
-            'verify', 'drill' => $this->verifyOrDrill($command, $rest, $stdout, $stderr),
+            'verify', 'drill', 'report' => $this->verifyOrDrill($command, $rest, $stdout, $stderr),
+            'compare' => $this->compare($rest, $stdout, $stderr),
+            'doctor' => $this->doctor($stdout),
             'list' => $this->listSets($rest, $stdout, $stderr),
             'inspect' => $this->inspect($rest, $stdout, $stderr),
             'rules' => $this->rules($rest, $stdout),
             'explain' => $this->explain($rest, $stdout, $stderr),
-            default => $this->badInput($stderr, 'give a command: verify, drill, list, inspect, rules, or explain. Run with --help for usage.'),
+            default => $this->badInput($stderr, 'give a command: verify, drill, compare, report, doctor, list, inspect, rules, or explain. Run with --help for usage.'),
         };
     }
 
     /**
      * @param list<string> $arguments
      * @param resource $stderr
-     * @return array{folder: ?string, format: string, options: array{profile?: string, only?: list<string>, skip?: list<string>, maxSizeBytes?: int, password?: ?string, config?: array<string, mixed>}}|null null on bad input
+     * @return array{folder: ?string, format: string, options: array<string, mixed>}|null null on bad input
      */
     private function parseFolderOptions(array $arguments, mixed $stderr): ?array
     {
@@ -82,6 +88,18 @@ final class Application
                 $options['only'] = explode(',', substr($argument, 7));
             } elseif (str_starts_with($argument, '--skip=')) {
                 $options['skip'] = explode(',', substr($argument, 7));
+            } elseif (str_starts_with($argument, '--output=')) {
+                $options['output'] = substr($argument, 9);
+            } elseif (str_starts_with($argument, '--config=')) {
+                $options['configPath'] = substr($argument, 9);
+            } elseif (str_starts_with($argument, '--password-file=')) {
+                $options['passwordPath'] = substr($argument, 16);
+            } elseif (str_starts_with($argument, '--fail-on=')) {
+                $options['failOn'] = substr($argument, 10);
+            } elseif ($argument === '--quiet') {
+                $options['quiet'] = true;
+            } elseif ($argument === '--no-color') {
+                $options['noColor'] = true;
             } elseif (str_starts_with($argument, '--max-size=')) {
                 $options['maxSizeBytes'] = self::parseSize(substr($argument, 11));
                 if ($options['maxSizeBytes'] === null) {
@@ -135,23 +153,180 @@ final class Application
             return 2;
         }
         $folder = $parsed['folder'];
-        $verifier = new Verifier($parsed['options']);
+        $options = $this->resolveOptions($parsed['options'], $stderr);
+        if ($options === null) {
+            return 2;
+        }
+        $format = $parsed['format'];
+        if ($command === 'report' && $format === 'text') {
+            $format = 'html';
+        }
+        $verifier = new Verifier($options);
         if ($command === 'drill') {
             // Drill never runs on a set that verify already condemns.
             $verifyReport = $verifier->verifyFolder($folder);
             if ($verifyReport->status() === Status::Fail) {
-                fwrite($stdout, $this->render($verifyReport, 'verify', $parsed['format']));
+                $this->emit($verifyReport, 'verify', $format, $options, $stdout, $stderr);
                 fwrite($stderr, "Drill skipped: the set failed verification.\n");
 
                 return 1;
             }
             $report = (new DockerDrill())->drill($folder);
+            $level = 'drill';
         } else {
             $report = $verifier->verifyFolder($folder);
+            $level = 'verify';
         }
-        fwrite($stdout, $this->render($report, $command, $parsed['format']));
+        $failOn = $options['failOn'] ?? null;
+        if (is_string($failOn)) {
+            $report->failOn = Severity::tryFrom($failOn) ?? Severity::Warning;
+        }
+        $this->emit($report, $level, $format, $options, $stdout, $stderr);
 
         return self::exitCode($report);
+    }
+
+    /**
+     * Merge config file and password file into verifier options.
+     *
+     * @param array<string, mixed> $options
+     * @param resource $stderr
+     * @return array<string, mixed>|null
+     */
+    private function resolveOptions(array $options, mixed $stderr): ?array
+    {
+        $config = [];
+        if (isset($options['configPath']) && is_string($options['configPath'])) {
+            try {
+                $config = ConfigFile::load($options['configPath']);
+            } catch (\RuntimeException $e) {
+                fwrite($stderr, 'Error: ' . $e->getMessage() . "\n");
+
+                return null;
+            }
+        }
+        foreach (['profile', 'only', 'skip', 'failOn', 'maxSizeBytes'] as $key) {
+            if (!isset($options[$key]) && isset($config[$key])) {
+                $options[$key] = $config[$key];
+            }
+        }
+        $options['config'] = $config;
+        if (isset($options['passwordPath']) && is_string($options['passwordPath'])) {
+            $password = file_get_contents($options['passwordPath']);
+            if ($password === false) {
+                fwrite($stderr, "Error: cannot read the password file.\n");
+
+                return null;
+            }
+            // The password itself is never printed or stored in a report.
+            $options['password'] = rtrim($password, "\r\n");
+        }
+        $failOn = $options['failOn'] ?? null;
+        if ($failOn !== null && (!is_string($failOn) || Severity::tryFrom($failOn) === null)) {
+            fwrite($stderr, "Error: --fail-on must be critical, warning, or info.\n");
+
+            return null;
+        }
+
+        return $options;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @param resource $stdout
+     * @param resource $stderr
+     */
+    private function emit(CheckReport $report, string $level, string $format, array $options, mixed $stdout, mixed $stderr): void
+    {
+        $rendered = $this->render($report, $level, $format);
+        $output = $options['output'] ?? null;
+        if (is_string($output) && $output !== '') {
+            if (file_put_contents($output, $rendered) === false) {
+                fwrite($stderr, 'Error: cannot write the report to ' . $output . "\n");
+
+                return;
+            }
+            fwrite($stdout, 'Report written to ' . $output . ' (Result: ' . $report->status()->value . ")\n");
+
+            return;
+        }
+        if (($options['quiet'] ?? false) === true && $format === 'text') {
+            fwrite($stdout, 'Result: ' . $report->status()->value . "\n");
+
+            return;
+        }
+        fwrite($stdout, $rendered);
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @param resource $stdout
+     * @param resource $stderr
+     */
+    private function compare(array $arguments, mixed $stdout, mixed $stderr): int
+    {
+        $folders = array_values(array_filter(
+            $arguments,
+            static fn(string $argument): bool => !str_starts_with($argument, '--')
+        ));
+        if (count($folders) !== 2 || !is_dir($folders[0]) || !is_dir($folders[1])) {
+            return $this->badInput($stderr, 'compare needs two backup folders.');
+        }
+        $discovery = new SetDiscovery();
+        $lines = [];
+        $exit = 0;
+        $summaries = [];
+        foreach ($folders as $folder) {
+            $scan = $discovery->scan($folder);
+            $set = $scan['sets'] === [] ? null : $scan['sets'][array_key_last($scan['sets'])];
+            $report = (new Verifier())->verifyFolder($folder);
+            $summaries[] = ['folder' => $folder, 'set' => $set, 'report' => $report];
+            $code = self::exitCode($report);
+            if ($code === 1 || ($code === 3 && $exit === 0)) {
+                $exit = $code;
+            }
+        }
+        foreach ($summaries as $summary) {
+            $set = $summary['set'];
+            $lines[] = $summary['folder'] . ': ' . ($set === null ? 'no set found'
+                : $set->prefix . ', ' . number_format($set->totalBytes() / 1048576, 2) . ' MiB, components '
+                    . implode(', ', array_keys($set->parts)))
+                . ', verify ' . $summary['report']->status()->value;
+        }
+        [$first, $second] = $summaries;
+        if ($first['set'] !== null && $second['set'] !== null) {
+            $delta = $second['set']->totalBytes() - $first['set']->totalBytes();
+            $lines[] = 'Size change: ' . ($delta >= 0 ? '+' : '') . number_format($delta / 1048576, 2) . ' MiB';
+            $onlyFirst = array_diff(array_keys($first['set']->parts), array_keys($second['set']->parts));
+            $onlySecond = array_diff(array_keys($second['set']->parts), array_keys($first['set']->parts));
+            if ($onlyFirst !== []) {
+                $lines[] = 'Components only in the first: ' . implode(', ', $onlyFirst);
+            }
+            if ($onlySecond !== []) {
+                $lines[] = 'Components only in the second: ' . implode(', ', $onlySecond);
+            }
+        }
+        fwrite($stdout, implode("\n", $lines) . "\n");
+
+        return $exit;
+    }
+
+    /** @param resource $stdout */
+    private function doctor(mixed $stdout): int
+    {
+        $lines = ['wp-backup-verify doctor'];
+        $lines[] = 'PHP ' . PHP_VERSION . ' (needs 8.3+)';
+        foreach (['json', 'zlib', 'zip'] as $extension) {
+            $lines[] = 'ext-' . $extension . ': ' . (extension_loaded($extension) ? 'loaded' : 'missing'
+                . ($extension === 'zip' ? ' (only needed to test archive passwords)' : ' (required)'));
+        }
+        $docker = (new \Oyensce\WpBackupVerify\Drill\SystemProcessRunner())->run(['docker', '--version'], null, 10);
+        $lines[] = 'Docker: ' . ($docker['exitCode'] === 0 ? trim($docker['stdout']) : 'not available (drill will report UNKNOWN)');
+        $lines[] = 'Memory limit: ' . (string) ini_get('memory_limit');
+        $lines[] = 'Temp folder writable: ' . (is_writable(sys_get_temp_dir()) ? 'yes' : 'no');
+        fwrite($stdout, implode("\n", $lines) . "\n");
+
+        return 0;
     }
 
     private static function exitCode(CheckReport $report): int
@@ -269,9 +444,12 @@ final class Application
 
     private function render(CheckReport $report, string $level, string $format): string
     {
-        return $format === 'json'
-            ? (new JsonReporter())->render($report, $level)
-            : (new TextReporter())->render($report, $level);
+        return match ($format) {
+            'json' => (new JsonReporter())->render($report, $level),
+            'html' => (new HtmlReporter())->render($report, $level),
+            'junit' => (new JunitReporter())->render($report, $level),
+            default => (new TextReporter())->render($report, $level),
+        };
     }
 
     private function programName(): string
@@ -296,6 +474,9 @@ final class Application
         Usage:
           {$program} verify <backup-folder> [--json]
           {$program} drill <backup-folder> [--json]
+          {$program} compare <folder-a> <folder-b>
+          {$program} report <backup-folder> [--output=report.html]
+          {$program} doctor
           {$program} list <backup-folder>
           {$program} inspect <backup-folder>
           {$program} rules [SET|ARC|SEC|SQL|FILE|ENV|DRL]
@@ -308,6 +489,9 @@ final class Application
           drill    Restore the set into throwaway Docker containers with no
                    internet, import the database, and check the site answers.
                    Containers and the extracted copy are deleted afterwards.
+          compare  Compare two backup folders: size, components, verify status.
+          report   Verify and write an HTML report (or --format=json|junit).
+          doctor   Check this machine: PHP, extensions, Docker.
           list     Show the backup sets in a folder.
           inspect  Show one set's components and sizes without damage checks.
           rules    List every rule, implemented or not.
@@ -315,7 +499,13 @@ final class Application
 
         Options:
           --json               Machine-readable report.
-          --format=text|json   Report format.
+          --format=text|json|html|junit
+          --output=<file>      Write the report to a file.
+          --config=<file>      JSON config: profile, rules, target environment.
+          --password-file=<f>  File holding the archive password.
+          --fail-on=critical|warning|info
+          --quiet              Print only the result line.
+          --no-color           Accepted; output never uses color.
           --profile=quick|standard|deep
           --only=SET,ARC001    Run only these rules or domains.
           --skip=SET009        Skip these rules or domains.

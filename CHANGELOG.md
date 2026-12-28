@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+- Rule engine with 103 catalogued rules (SET, ARC, SEC, SQL, FILE, ENV, DRL),
+  each with severity, evidence, and remedy; `rules` and `explain` commands.
+- Streaming SQL dump analysis, file-versus-database checks, and restore
+  environment fit against a configured target.
+- Drill findings per DRL rule, MySQL and MariaDB drill matrix in CI.
+- `list`, `inspect`, `compare`, `report`, and `doctor` commands; text, JSON,
+  HTML, and JUnit reports; profiles, `--only`/`--skip`, `--fail-on`,
+  `--password-file`, `--max-size`, `--output`, `--quiet`, and JSON config.
+
 ## 0.1.0
 
 - `verify` command for UpdraftPlus backup sets: components, split parts, archive damage, CRC, entry safety, database dump completeness, core tables, wp-config presence.
