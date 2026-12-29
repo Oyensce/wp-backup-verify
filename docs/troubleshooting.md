@@ -10,4 +10,4 @@
 
 **UNKNOWN, Docker is not available.** `verify` works without Docker. `drill` needs a working Docker install.
 
-**FAIL, ZIP64 archives are not supported yet.** Split the backup into smaller parts in UpdraftPlus, or verify the components another way until ZIP64 support lands.
+**FAIL, ZIP64 archive is damaged or beyond the supported limit (ARC013).** ZIP64 archives are read like other archives. This failure means the ZIP64 fields are missing or truncated, the archive spans multiple disks, or it exceeds the entry-count or size limits. Make a fresh backup, splitting it into smaller parts in UpdraftPlus if it is very large.

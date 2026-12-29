@@ -358,7 +358,7 @@ final class Verifier
             'ARC003' => 'zip central directories are present', 'ARC004' => 'every entry CRC matches',
             'ARC007' => 'entry sizes match their headers', 'ARC008' => 'no duplicate entries',
             'ARC009' => 'compression methods are supported', 'ARC010' => 'no encrypted entries without a password',
-            'ARC012' => 'entry names are valid UTF-8', 'ARC013' => 'no archive needs ZIP64',
+            'ARC012' => 'entry names are valid UTF-8', 'ARC013' => 'ZIP64 archives read within the supported limits',
             'ARC014' => 'file extensions match their content', 'ARC015' => 'every archive could be read',
         ];
         foreach ($passEvidence as $ruleId => $evidence) {

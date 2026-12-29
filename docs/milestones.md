@@ -17,7 +17,8 @@ fixtures, and deterministic parser fuzzing. Missing wp-config.php or core no
 longer blocks PASS; both are reported as not checked, because UpdraftPlus
 free sets normally omit them.
 
-Limits: ZIP64 still reports ARC013 FAIL. Encrypted entries report UNKNOWN.
+Limits at M1: ZIP64 reported ARC013 FAIL (read since the M6 ZIP64 work).
+Encrypted entries report UNKNOWN.
 Tar sets are recognized and checked for truncation and links, but not verified
 as backup sets. Hardlinks cannot exist in zip; SEC004 applies to tar input.
 

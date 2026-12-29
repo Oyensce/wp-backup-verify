@@ -170,6 +170,127 @@ final class DamageGenerator
         file_put_contents($file, $bytes);
     }
 
+    /** Healthy ZIP64 uploads archive: saturated sizes, values in the extra field. */
+    public static function zip64Uploads(string $folder): void
+    {
+        file_put_contents(
+            $folder . '/' . FixtureBuilder::PREFIX . '-uploads.zip',
+            self::zip64Archive(),
+        );
+    }
+
+    /** Healthy ZIP64 archive whose classic end record is fully saturated. */
+    public static function zip64EndRecord(string $folder): void
+    {
+        file_put_contents(
+            $folder . '/' . FixtureBuilder::PREFIX . '-uploads.zip',
+            self::zip64Archive(endRecord: true),
+        );
+    }
+
+    /** ZIP64 extra field cut short: the compressed size value is missing. */
+    public static function zip64TruncatedExtra(string $folder): void
+    {
+        file_put_contents(
+            $folder . '/' . FixtureBuilder::PREFIX . '-uploads.zip',
+            self::zip64Archive(extraBytes: 8),
+        );
+    }
+
+    /** Saturated classic end record with no ZIP64 end record behind it. */
+    public static function zip64MissingEndRecord(string $folder): void
+    {
+        file_put_contents(
+            $folder . '/' . FixtureBuilder::PREFIX . '-uploads.zip',
+            self::zip64Archive(saturateEnd: true),
+        );
+    }
+
+    /** ZIP64 entry declaring more uncompressed bytes than the safety limit. */
+    public static function zip64BeyondLimit(string $folder): void
+    {
+        file_put_contents(
+            $folder . '/' . FixtureBuilder::PREFIX . '-uploads.zip',
+            self::zip64Archive(declaredUncompressed: 21474836481),
+        );
+    }
+
+    /** Healthy ZIP64 structure, damaged compressed data: CRC must fail. */
+    public static function zip64CrcDamage(string $folder): void
+    {
+        $bytes = self::zip64Archive();
+        $offset = 30 + strlen('2026/01/photo.txt') + 28 + 4;
+        $bytes[$offset] = chr(ord($bytes[$offset]) ^ 0xFF);
+        file_put_contents($folder . '/' . FixtureBuilder::PREFIX . '-uploads.zip', $bytes);
+    }
+
+    /**
+     * One deflated dummy entry in a hand-built ZIP64 archive. Local and
+     * central sizes are the 0xFFFFFFFF sentinel; the real values sit in
+     * extra field 0x0001, uncompressed first, then compressed, then the
+     * local header offset. Dummy data only.
+     */
+    private static function zip64Archive(
+        bool $endRecord = false,
+        bool $saturateEnd = false,
+        int $extraBytes = 24,
+        ?int $declaredUncompressed = null,
+    ): string {
+        $name = '2026/01/photo.txt';
+        $content = str_repeat("dummy zip64 upload\n", 40);
+        $compressed = gzdeflate($content, 6);
+        if ($compressed === false) {
+            throw new RuntimeException('cannot deflate fixture entry');
+        }
+        $uncompressed = $declaredUncompressed ?? strlen($content);
+        $extra = pack('vv', 0x0001, $extraBytes)
+            . substr(pack('PPP', $uncompressed, strlen($compressed), 0), 0, $extraBytes);
+        $local = "PK\x03\x04"
+            . pack('vvvvvVVVvv', 45, 0, 8, 0, 0, crc32($content), 0xFFFFFFFF, 0xFFFFFFFF, strlen($name), strlen($extra))
+            . $name . $extra . $compressed;
+        $central = "PK\x01\x02"
+            . pack(
+                'vvvvvvVVVvvvvvVV',
+                45,
+                45,
+                0,
+                8,
+                0,
+                0,
+                crc32($content),
+                0xFFFFFFFF,
+                0xFFFFFFFF,
+                strlen($name),
+                strlen($extra),
+                0,
+                0,
+                0,
+                0,
+                0xFFFFFFFF,
+            )
+            . $name . $extra;
+        $end = '';
+        if ($endRecord) {
+            $zip64End = "PK\x06\x06"
+                . pack('PvvVVPPPP', 44, 45, 45, 0, 0, 1, 1, strlen($central), strlen($local));
+            $end .= $zip64End
+                . "PK\x06\x07" . pack('VPV', 0, strlen($local) + strlen($central), 1);
+        }
+        $saturated = $endRecord || $saturateEnd;
+        $end .= "PK\x05\x06" . pack(
+            'vvvvVVv',
+            0,
+            0,
+            $saturated ? 0xFFFF : 1,
+            $saturated ? 0xFFFF : 1,
+            $saturated ? 0xFFFFFFFF : strlen($central),
+            $saturated ? 0xFFFFFFFF : strlen($local),
+            0,
+        );
+
+        return $local . $central . $end;
+    }
+
     public static function tarWithHardlink(string $folder): void
     {
         file_put_contents($folder . '/dummy.tar', self::tarEntry('file.txt', '1', '/etc/passwd')

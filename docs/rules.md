@@ -37,7 +37,7 @@ Run `explain <ID>` for the full text of one rule.
 | ARC010 | critical | yes | Archive is encrypted and no password was given |
 | ARC011 | critical | yes | Archive password is wrong |
 | ARC012 | warning | yes | Entry name encoding is damaged |
-| ARC013 | critical | yes | Archive needs ZIP64 beyond the supported limit |
+| ARC013 | critical | yes | ZIP64 archive is damaged or beyond the supported limit |
 | ARC014 | critical | yes | File extension does not match its content |
 | ARC015 | critical | yes | Archive cannot be read from disk |
 ## SEC
