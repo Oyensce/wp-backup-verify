@@ -23,8 +23,10 @@ on:
         required: false
         default: ''
 
+# contents: write is required to download a draft release asset with
+# the workflow token; read-only tokens get HTTP 403 on draft assets.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   release-phar:
