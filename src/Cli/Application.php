@@ -50,7 +50,7 @@ final class Application
             'doctor' => $this->doctor($stdout),
             'list' => $this->listSets($rest, $stdout, $stderr),
             'inspect' => $this->inspect($rest, $stdout, $stderr),
-            'rules' => $this->rules($rest, $stdout),
+            'rules' => $this->rules($rest, $stdout, $stderr),
             'explain' => $this->explain($rest, $stdout, $stderr),
             default => $this->badInput($stderr, 'give a command: verify, drill, compare, report, doctor, list, inspect, rules, or explain. Run with --help for usage.'),
         };
@@ -399,10 +399,14 @@ final class Application
     /**
      * @param list<string> $arguments
      * @param resource $stdout
+     * @param resource $stderr
      */
-    private function rules(array $arguments, mixed $stdout): int
+    private function rules(array $arguments, mixed $stdout, mixed $stderr): int
     {
         $domain = isset($arguments[0]) ? strtoupper($arguments[0]) : null;
+        if ($domain !== null && !in_array($domain, ['SET', 'ARC', 'SEC', 'SQL', 'FILE', 'ENV', 'DRL'], true)) {
+            return $this->badInput($stderr, 'give a rule group: SET, ARC, SEC, SQL, FILE, ENV, or DRL. Run rules to list every rule.');
+        }
         foreach (Catalog::all() as $rule) {
             if ($domain !== null && $rule->domain !== $domain) {
                 continue;
