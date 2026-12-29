@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://www.php.net"><img alt="PHP 8.3+" src="https://img.shields.io/badge/PHP-8.3%2B-777bb4?style=flat"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat"></a>
-  <img alt="Status: preview" src="https://img.shields.io/badge/status-preview-orange?style=flat">
+  <a href="https://github.com/Oyensce/wp-backup-verify/releases/tag/v0.2.0"><img alt="Release v0.2.0" src="https://img.shields.io/badge/release-v0.2.0-blue?style=flat"></a>
 </p>
 
 <p align="center">
@@ -48,7 +48,16 @@ Exit code was 0. A damaged set exits 1, an unknown format exits 3.
 
 ## Installation
 
-Requirements: PHP 8.3 or newer with ext-json and ext-zlib. ext-zip only for `--password-file`. Docker only for `drill`. Run `doctor` to check the machine. No public release yet, so build from source:
+Requirements: PHP 8.3 or newer with ext-json and ext-zlib. ext-zip only for `--password-file`. Docker only for `drill`. Run `doctor` to check the machine.
+
+Download the PHAR from the [v0.2.0 release](https://github.com/Oyensce/wp-backup-verify/releases/tag/v0.2.0) (preview):
+
+```bash
+curl -LO https://github.com/Oyensce/wp-backup-verify/releases/download/v0.2.0/wp-backup-verify.phar
+php wp-backup-verify.phar --help
+```
+
+SHA-256: `e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9`
 
 From source:
 
