@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `rules <unknown-group>` is bad input: it prints an error naming the valid
+  groups to stderr and exits 2, instead of printing nothing and exiting 0.
+
 - All-in-One WP Migration `.wpress` archives are verified: container
   structure and truncation, entry-name safety, `package.json`, and the
   `database.sql` dump with the same streaming analyzer. Drill remains
