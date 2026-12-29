@@ -1,13 +1,23 @@
 name: Release PHAR
 
-# Runs the PHAR users download from the public release, not a PHAR built
-# from this checkout. The version and checksum below are pinned to the
-# v0.2.0 release asset and must be updated together on the next release.
+# Runs the PHAR users download from a release, not a PHAR built from
+# this checkout. Push and pull request runs are pinned to the published
+# v0.2.0 asset; a manual run can check a draft release asset by tag and
+# expected checksum before it is published.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to download
+        required: true
+        default: v0.2.0
+      sha256:
+        description: Expected SHA-256 of wp-backup-verify.phar
+        required: true
+        default: e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9
 
 permissions:
   contents: read
@@ -27,16 +37,22 @@ jobs:
       # under test is the downloaded release asset.
       - name: Install dependencies for the fixture builder
         run: composer install --no-interaction
-      - name: Download the published v0.2.0 PHAR and check its checksum
+      - name: Download the release PHAR and check its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || 'v0.2.0' }}
+          EXPECTED_SHA256: ${{ inputs.sha256 || 'e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9' }}
         run: |
-          curl -fLO https://github.com/Oyensce/wp-backup-verify/releases/download/v0.2.0/wp-backup-verify.phar
-          echo "e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9  wp-backup-verify.phar" | sha256sum -c -
+          gh release download "$TAG" --pattern wp-backup-verify.phar --clobber
+          echo "$EXPECTED_SHA256  wp-backup-verify.phar" | sha256sum -c -
           php wp-backup-verify.phar --version
           php wp-backup-verify.phar --help
       - name: Build healthy and truncated dummy backup sets
         run: |
           php -r 'require "vendor/autoload.php"; Oyensce\WpBackupVerify\Tests\Fixtures\FixtureBuilder::healthySet("healthy-backups");'
           cp -r healthy-backups damaged-backups
+          cp -r healthy-backups zip64-backups
+          php -r 'require "vendor/autoload.php"; Oyensce\WpBackupVerify\Tests\Fixtures\DamageGenerator::zip64Uploads("zip64-backups");'
           python3 -c "import glob; f = glob.glob('damaged-backups/*-plugins.zip')[0]; data = open(f, 'rb').read(); open(f, 'wb').write(data[:len(data) // 2]); print('truncated', f, len(data), '->', len(data) // 2)"
           ls -l healthy-backups damaged-backups
       - name: Verify the healthy dummy set, expect PASS and exit 0
@@ -59,3 +75,17 @@ jobs:
           echo "exit code: $code"
           test "$code" -eq 1
           echo "$output" | grep -q "Result: FAIL"
+
+      # ZIP64 reading shipped after v0.2.0, so this step runs on manual
+      # checks of newer releases until the pinned asset moves past it.
+      - name: Verify the healthy ZIP64 dummy set, expect PASS and exit 0
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set +e
+          output="$(php wp-backup-verify.phar verify zip64-backups)"
+          code=$?
+          set -e
+          echo "$output"
+          echo "exit code: $code"
+          test "$code" -eq 0
+          echo "$output" | grep -q "Result: PASS"
