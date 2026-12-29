@@ -119,14 +119,26 @@ final class Application
                 return null;
             }
         }
-        if ($folder === null || !is_dir($folder)) {
+        if ($folder === null) {
             fwrite($stderr, 'Error: give the folder holding the backup set, for example: '
                 . $this->programName() . " verify ./backups\n");
 
             return null;
         }
+        if (!is_dir($folder)) {
+            fwrite($stderr, $this->folderProblem($folder));
+
+            return null;
+        }
 
         return ['folder' => $folder, 'format' => $format, 'options' => $options];
+    }
+
+    private function folderProblem(string $folder): string
+    {
+        return file_exists($folder)
+            ? 'Error: ' . $folder . " is not a folder. Give the folder holding the backup set.\n"
+            : 'Error: ' . $folder . " does not exist. Give the folder holding the backup set.\n";
     }
 
     private static function parseSize(string $value): ?int
@@ -269,8 +281,15 @@ final class Application
             $arguments,
             static fn(string $argument): bool => !str_starts_with($argument, '--')
         ));
-        if (count($folders) !== 2 || !is_dir($folders[0]) || !is_dir($folders[1])) {
+        if (count($folders) !== 2) {
             return $this->badInput($stderr, 'compare needs two backup folders.');
+        }
+        foreach ($folders as $folder) {
+            if (!is_dir($folder)) {
+                fwrite($stderr, $this->folderProblem($folder));
+
+                return 2;
+            }
         }
         $discovery = new SetDiscovery();
         $lines = [];

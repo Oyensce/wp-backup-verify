@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Folder argument errors name the problem: a missing path says it does
+  not exist and a file path says it is not a folder, instead of asking
+  for the folder argument again. Exit code stays 2.
+
 ## 0.3.0
 
 - DRL007 runs WP-CLI from the pinned `wordpress:cli-3.0.1-php8.3` image.

@@ -101,6 +101,26 @@ final class ReportAndCliTest extends TestCase
         self::assertStringContainsString('Size change: +0.00 MiB', $out);
     }
 
+    public function testFolderArgumentErrorsNameTheProblem(): void
+    {
+        [$code, , $err] = $this->runCli(['verify']);
+        self::assertSame(2, $code);
+        self::assertStringContainsString('give the folder holding the backup set', $err);
+
+        [$code, , $err] = $this->runCli(['verify', $this->folder . '/no-such-folder-xyz']);
+        self::assertSame(2, $code);
+        self::assertStringContainsString('no-such-folder-xyz', $err);
+        self::assertStringContainsString('does not exist', $err);
+
+        $file = $this->folder . '/a-file.txt';
+        file_put_contents($file, "dummy\n");
+        foreach ([['verify', $file], ['list', $file], ['inspect', $file], ['compare', $this->folder, $file]] as $args) {
+            [$code, , $err] = $this->runCli($args);
+            self::assertSame(2, $code, implode(' ', $args));
+            self::assertStringContainsString('is not a folder', $err, implode(' ', $args));
+        }
+    }
+
     public function testReportCommandWritesHtmlFile(): void
     {
         $output = $this->folder . '/report.html';
