@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - DRL007 runs WP-CLI from the pinned `wordpress:cli-3.0.1-php8.3` image.
   A failed pull of that image reports DRL007 UNKNOWN naming the image

@@ -19,7 +19,7 @@ use Oyensce\WpBackupVerify\Verify\Verifier;
 
 final class Application
 {
-    public const VERSION = '0.2.0';
+    public const VERSION = '0.3.0';
 
     public function __construct(
         private readonly ?string $programName = null,
