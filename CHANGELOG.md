@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- All-in-One WP Migration `.wpress` archives are verified: container
+  structure and truncation, entry-name safety, `package.json`, and the
+  `database.sql` dump with the same streaming analyzer. Drill remains
+  UpdraftPlus only. Duplicator still reports UNKNOWN.
+
 - Folder argument errors name the problem: a missing path says it does
   not exist and a file path says it is not a folder, instead of asking
   for the folder argument again. Exit code stays 2.

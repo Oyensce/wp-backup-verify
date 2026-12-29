@@ -100,4 +100,37 @@ final class VerifierTest extends TestCase
         self::assertSame(Status::Unknown, $report->status());
         self::assertStringContainsString('another backup format', (new TextReporter())->render($report, 'verify'));
     }
+
+    public function testWpressHealthySetPasses(): void
+    {
+        FixtureBuilder::wpressSet($this->folder);
+        $report = (new Verifier())->verifyFolder($this->folder);
+        self::assertSame('all-in-one-wp-migration', $report->format);
+        self::assertSame(Status::Pass, $report->status());
+    }
+
+    public function testWpressTruncatedArchiveFails(): void
+    {
+        FixtureBuilder::wpressSet($this->folder);
+        $file = $this->folder . '/dummy-site-20260101.wpress';
+        $data = (string) file_get_contents($file);
+        file_put_contents($file, substr($data, 0, intdiv(strlen($data), 2)));
+        $report = (new Verifier())->verifyFolder($this->folder);
+        self::assertSame(Status::Fail, $report->status());
+    }
+
+    public function testWpressDangerousEntryFails(): void
+    {
+        FixtureBuilder::wpressSet($this->folder, ['../evil.php' => "<?php // dummy\n"]);
+        $report = (new Verifier())->verifyFolder($this->folder);
+        self::assertSame(Status::Fail, $report->status());
+    }
+
+    public function testWpressNotAnArchiveFails(): void
+    {
+        mkdir($this->folder, 0777, true);
+        file_put_contents($this->folder . '/dummy-site.wpress', "not a real wpress archive\n");
+        $report = (new Verifier())->verifyFolder($this->folder);
+        self::assertSame(Status::Fail, $report->status());
+    }
 }

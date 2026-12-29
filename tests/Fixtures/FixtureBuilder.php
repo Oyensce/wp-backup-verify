@@ -183,7 +183,40 @@ final class FixtureBuilder
     public static function foreignFormatFolder(string $folder): string
     {
         self::ensureFolder($folder);
-        file_put_contents($folder . '/dummy-site.wpress', "not a real wpress archive\n");
+        file_put_contents($folder . '/dummy-site.daf', "not a real duplicator archive\n");
+
+        return $folder;
+    }
+
+    /**
+     * Dummy All-in-One WP Migration archive built to the documented
+     * container layout: 4377-byte headers (name 255, size 14, mtime 12,
+     * prefix 4096), raw payloads, all-zero end block. Invented data only.
+     *
+     * @param array<string, string> $extraEntries path => contents
+     */
+    public static function wpressSet(string $folder, array $extraEntries = []): string
+    {
+        self::ensureFolder($folder);
+        $entries = [
+            'package.json' => '{"SiteURL":"http://dummy.example","WordPress":{"Version":"6.8"}}',
+            'database.sql' => self::sqlDump(),
+            'wp-content/uploads/2026/01/photo.txt' => "dummy upload\n",
+        ] + $extraEntries;
+        $archive = '';
+        foreach ($entries as $path => $contents) {
+            $name = basename($path);
+            $prefix = dirname($path);
+            $archive .= pack(
+                'a255a14a12a4096',
+                $name,
+                (string) strlen($contents),
+                '1767225600',
+                $prefix === '.' ? '' : $prefix
+            ) . $contents;
+        }
+        $archive .= pack('a4377', '');
+        file_put_contents($folder . '/dummy-site-20260101.wpress', $archive);
 
         return $folder;
     }
