@@ -101,6 +101,24 @@ final class ReportAndCliTest extends TestCase
         self::assertStringContainsString('Size change: +0.00 MiB', $out);
     }
 
+    public function testRulesUnknownGroupIsBadInput(): void
+    {
+        [$code, $out, $err] = $this->runCli(['rules', 'BOGUS']);
+        self::assertSame(2, $code);
+        self::assertSame('', $out);
+        self::assertSame("Error: give a rule group: SET, ARC, SEC, SQL, FILE, ENV, or DRL. Run rules to list every rule.\n", $err);
+
+        [$code, $out] = $this->runCli(['rules', 'set']);
+        self::assertSame(0, $code);
+        self::assertStringContainsString('SET001', $out);
+        self::assertStringNotContainsString('ARC001', $out);
+
+        [$code, $out] = $this->runCli(['rules']);
+        self::assertSame(0, $code);
+        self::assertStringContainsString('SET001', $out);
+        self::assertStringContainsString('DRL', $out);
+    }
+
     public function testReportCommandWritesHtmlFile(): void
     {
         $output = $this->folder . '/report.html';
