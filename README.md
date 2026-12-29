@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://www.php.net"><img alt="PHP 8.3+" src="https://img.shields.io/badge/PHP-8.3%2B-777bb4?style=flat"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat"></a>
-  <a href="https://github.com/Oyensce/wp-backup-verify/releases/tag/v0.2.0"><img alt="Release v0.2.0" src="https://img.shields.io/badge/release-v0.2.0-blue?style=flat"></a>
+  <a href="https://github.com/Oyensce/wp-backup-verify/releases/tag/v0.3.0"><img alt="Release v0.3.0" src="https://img.shields.io/badge/release-v0.3.0-blue?style=flat"></a>
 </p>
 
 <p align="center">
@@ -50,15 +50,15 @@ Exit code was 0. A damaged set exits 1, an unknown format exits 3.
 
 Requirements: PHP 8.3 or newer with ext-json and ext-zlib. ext-zip only for `--password-file`. Docker only for `drill`. Composer only for installing from source. Run `doctor` to check the machine.
 
-Download the PHAR from the [v0.2.0 release](https://github.com/Oyensce/wp-backup-verify/releases/tag/v0.2.0) (preview):
+Download the PHAR from the [v0.3.0 release](https://github.com/Oyensce/wp-backup-verify/releases/tag/v0.3.0) (preview):
 
 ```bash
-curl -fLO https://github.com/Oyensce/wp-backup-verify/releases/download/v0.2.0/wp-backup-verify.phar
-echo "e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9  wp-backup-verify.phar" | sha256sum -c -
+curl -fLO https://github.com/Oyensce/wp-backup-verify/releases/download/v0.3.0/wp-backup-verify.phar
+echo "e616667f9a5d0aee0fcdf4c19a7097d06b14d04ad47ec1353558c4369ae4f29e  wp-backup-verify.phar" | sha256sum -c -
 php wp-backup-verify.phar --help
 ```
 
-The checksum command prints `wp-backup-verify.phar: OK`. On macOS, run `shasum -a 256 wp-backup-verify.phar` and compare the result with `e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9`.
+The checksum command prints `wp-backup-verify.phar: OK`. On macOS, run `shasum -a 256 wp-backup-verify.phar` and compare the result with `e616667f9a5d0aee0fcdf4c19a7097d06b14d04ad47ec1353558c4369ae4f29e`.
 
 From source:
 
