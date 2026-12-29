@@ -296,10 +296,10 @@ final class DockerDrill
         $wpCli = null;
         if ($wpCliPullError === null) {
             // is-installed alone does not load plugins, so a backup whose
-            // active plugin throws on load would still PASS. Listing the
-            // plugins loads the installation the way WordPress does, so
+            // active plugin throws on load would still PASS. Evaluating a
+            // no-op loads the installation the way WordPress does, so
             // DRL007 only passes when WP-CLI can really read it.
-            foreach ([['wp', 'core', 'is-installed'], ['wp', 'plugin', 'list', '--field=name']] as $wpCommand) {
+            foreach ([['wp', 'core', 'is-installed'], ['wp', 'eval', 'echo "ok";']] as $wpCommand) {
                 $wpCli = $this->runner->run(
                     array_merge(
                         ['docker', 'run', '--rm', '--pull=never', '--network', 'wp-backup-verify-' . $suffix,
