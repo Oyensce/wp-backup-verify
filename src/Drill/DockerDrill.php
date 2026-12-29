@@ -56,9 +56,9 @@ final class DockerDrill
     /**
      * Decide DRL007 from the WP-CLI pull and run results.
      *
-     * A pull failure is UNKNOWN, never PASS, and names the image. Only a
-     * `wp core is-installed` exit code of 0 is PASS; anything else the
-     * command ran and reported is FAIL.
+     * A pull failure is UNKNOWN, never PASS, and names the image. Only
+     * WP-CLI exit codes of 0 are PASS; anything else the commands ran
+     * and reported is FAIL.
      *
      * @param array{exitCode: int, stdout: string, stderr: string}|null $result
      * @return array{status: Status, detail: string}
@@ -295,13 +295,24 @@ final class DockerDrill
         // probe itself off the internet, and a failed pull is UNKNOWN.
         $wpCli = null;
         if ($wpCliPullError === null) {
-            $wpCli = $this->runner->run(
-                ['docker', 'run', '--rm', '--pull=never', '--network', 'wp-backup-verify-' . $suffix,
-                    '--volumes-from', 'wp-backup-verify-web-' . $suffix,
-                    self::WP_CLI_IMAGE, 'wp', 'core', 'is-installed'],
-                null,
-                300,
-            );
+            // is-installed alone does not load plugins, so a backup whose
+            // active plugin throws on load would still PASS. Listing the
+            // plugins loads the installation the way WordPress does, so
+            // DRL007 only passes when WP-CLI can really read it.
+            foreach ([['wp', 'core', 'is-installed'], ['wp', 'plugin', 'list', '--field=name']] as $wpCommand) {
+                $wpCli = $this->runner->run(
+                    array_merge(
+                        ['docker', 'run', '--rm', '--pull=never', '--network', 'wp-backup-verify-' . $suffix,
+                            '--volumes-from', 'wp-backup-verify-web-' . $suffix, self::WP_CLI_IMAGE],
+                        $wpCommand,
+                    ),
+                    null,
+                    300,
+                );
+                if ($wpCli['exitCode'] !== 0) {
+                    break;
+                }
+            }
         }
         $outcome = self::wpCliOutcome($wpCliPullError, $wpCli);
         $report->rule('DRL007', $outcome['status'], $outcome['detail']);

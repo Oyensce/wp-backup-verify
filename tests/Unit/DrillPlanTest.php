@@ -105,6 +105,15 @@ final class DrillPlanTest extends TestCase
         self::assertContains(DockerDrill::WP_CLI_IMAGE, $wpCliRuns[0]);
         self::assertContains('--pull=never', $wpCliRuns[0]);
         self::assertContains('--network', $wpCliRuns[0]);
+        // is-installed alone does not load plugins; listing them does.
+        $pluginRuns = array_values(array_filter(
+            $passCommands,
+            static fn(array $command): bool => in_array('plugin', $command, true)
+                && in_array('list', $command, true),
+        ));
+        self::assertCount(1, $pluginRuns);
+        self::assertContains(DockerDrill::WP_CLI_IMAGE, $pluginRuns[0]);
+        self::assertContains('--pull=never', $pluginRuns[0]);
 
         [$failReport] = $this->fakeDrill(0, 1);
         self::assertSame(Status::Fail, $this->ruleStatus($failReport, 'DRL007'));
@@ -126,6 +135,9 @@ final class DrillPlanTest extends TestCase
         // WP-CLI is never run when its image could not be pulled.
         foreach ($commands as $command) {
             self::assertNotContains('is-installed', $command);
+            if (($command[1] ?? '') === 'run') {
+                self::assertNotContains(DockerDrill::WP_CLI_IMAGE, $command);
+            }
         }
     }
 
@@ -169,7 +181,7 @@ final class DrillPlanTest extends TestCase
                     return ['exitCode' => $this->wpCliPullExit, 'stdout' => '',
                         'stderr' => $this->wpCliPullExit === 0 ? '' : 'manifest unknown'];
                 }
-                if (in_array('is-installed', $command, true)) {
+                if (in_array('is-installed', $command, true) || in_array('plugin', $command, true)) {
                     return ['exitCode' => $this->wpCliRunExit, 'stdout' => '',
                         'stderr' => $this->wpCliRunExit === 0 ? '' : 'Error: dummy broken plugin'];
                 }

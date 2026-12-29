@@ -73,7 +73,7 @@ PASS on the healthy dummy set on both, and asserts DRL007 FAIL on a
 broken-installation dummy set whose active plugin throws when loaded.
 
 Limits: WP-CLI is not in the WordPress web image, so DRL007 runs
-`wp core is-installed` in the pinned `wordpress:cli-3.0.1-php8.3` image
+`wp core is-installed` and `wp plugin list` in the pinned `wordpress:cli-3.0.1-php8.3` image
 sharing the web container volumes on the internal network. PASS means
 WP-CLI read the installation and reported it installed; a broken
 installation is FAIL; if the pinned image cannot be pulled, DRL007 is
