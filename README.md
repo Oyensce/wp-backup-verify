@@ -1,15 +1,19 @@
-<img src="docs/assets/logo.svg#gh-light-mode-only" alt="wp-backup-verify logo" width="96" height="96">
-<img src="docs/assets/logo-dark.svg#gh-dark-mode-only" alt="wp-backup-verify logo" width="96" height="96">
+<p align="center">
+  <img src="docs/assets/logo.svg#gh-light-mode-only" alt="wp-backup-verify logo" width="88" height="88">
+  <img src="docs/assets/logo-dark.svg#gh-dark-mode-only" alt="wp-backup-verify logo" width="88" height="88">
+</p>
 
-# wp-backup-verify
+<h1 align="center">wp-backup-verify</h1>
 
-Checks whether a WordPress backup set is complete and undamaged, and can drill-restore it into throwaway Docker containers.
+<p align="center">Checks whether a WordPress backup set is complete and undamaged, and can drill-restore it into throwaway Docker containers.</p>
 
-![PHP](https://img.shields.io/badge/PHP-8.3%2B-777bb4?style=flat)
-![License](https://img.shields.io/badge/license-MIT-green?style=flat)
-![Status](https://img.shields.io/badge/status-private%20preview-orange?style=flat)
+<p align="center">
+  ![PHP](https://img.shields.io/badge/PHP-8.3%2B-777bb4?style=flat) ![License](https://img.shields.io/badge/license-MIT-green?style=flat) ![Status](https://img.shields.io/badge/status-private%20preview-orange?style=flat)
+</p>
 
-<img src="docs/assets/php.svg" alt="PHP" width="32" height="32"> <img src="docs/assets/composer.svg" alt="Composer" width="32" height="32"> <img src="docs/assets/docker.svg" alt="Docker" width="32" height="32"> <img src="docs/assets/mysql.svg" alt="MySQL" width="32" height="32"> <img src="docs/assets/mariadb.svg" alt="MariaDB" width="32" height="32"> <img src="docs/assets/github-actions.svg" alt="GitHub Actions" width="32" height="32">
+| <img src="docs/assets/php.svg" alt="PHP logo" width="44" height="44"> | <img src="docs/assets/wordpress.svg" alt="WordPress logo" width="44" height="44"> | <img src="docs/assets/composer.svg" alt="Composer logo" width="44" height="44"> | <img src="docs/assets/docker.svg" alt="Docker logo" width="44" height="44"> | <img src="docs/assets/mysql.svg" alt="MySQL logo" width="44" height="44"> | <img src="docs/assets/mariadb.svg" alt="MariaDB logo" width="44" height="44"> | <img src="docs/assets/github-actions.svg" alt="GitHub Actions logo" width="44" height="44"> |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **PHP** | **WordPress** | **Composer** | **Docker** | **MySQL** | **MariaDB** | **GitHub Actions** |
 
 ## Example
 
@@ -18,6 +22,11 @@ php wp-backup-verify.phar verify /path/to/backups
 ```
 
 Output from a dummy UpdraftPlus set, shortened in the middle:
+
+![Terminal output of wp-backup-verify verify on a dummy UpdraftPlus set, ending in Result: PASS](docs/assets/terminal-example.png)
+
+<details>
+<summary>Text output</summary>
 
 ```text
 wp-backup-verify verify: backup_2026-01-01-1200_DummySite_abc123def456 (format: updraftplus)
@@ -33,6 +42,8 @@ Not checked: whether the restored site runs: that is what the drill level tests
 Result: PASS - the set is complete and undamaged as far as reading it can tell. This does not prove a restore will succeed; run drill for that.
 Duration: 0.02s
 ```
+
+</details>
 
 Exit code was 0. A damaged set exits 1, an unknown format exits 3.
 
@@ -127,7 +138,28 @@ A JSON config file sets the profile and the target environment the ENV rules com
 
 ## Exit codes
 
+| Code | Meaning |
+|---|---|
+| 0 | PASS |
+| 1 | FAIL |
+| 2 | Bad input or option |
+| 3 | UNKNOWN: unproven, for example an unknown format, encrypted parts, or Docker missing for drill |
 
+Treat UNKNOWN as not verified in scripts.
+
+## Documentation
+
+- [Usage](docs/usage.md)
+- [Rule catalog](docs/rules.md)
+- [JSON report schema](docs/report-schema.md)
+- [Architecture](docs/architecture.md)
+- [Design](docs/design.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Adding a rule](docs/adding-a-rule.md)
+- [Adding a backup format](docs/adding-a-format.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
 
 ## Security
 
