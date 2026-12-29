@@ -2,7 +2,7 @@ name: Release PHAR
 
 # Runs the PHAR users download from a release, not a PHAR built from
 # this checkout. Push and pull request runs are pinned to the published
-# v0.2.0 asset; a manual run can check a draft release asset by tag and
+# v0.3.0 asset; a manual run can check a draft release asset by tag and
 # expected checksum before it is published.
 on:
   push:
@@ -13,11 +13,11 @@ on:
       tag:
         description: Release tag to download
         required: true
-        default: v0.2.0
+        default: v0.3.0
       sha256:
         description: Expected SHA-256 of wp-backup-verify.phar
         required: true
-        default: e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9
+        default: e616667f9a5d0aee0fcdf4c19a7097d06b14d04ad47ec1353558c4369ae4f29e
       asset_id:
         description: Draft release asset id (drafts have no tag yet)
         required: false
@@ -46,9 +46,9 @@ jobs:
       - name: Download the release PHAR and check its checksum
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || 'v0.2.0' }}
+          TAG: ${{ inputs.tag || 'v0.3.0' }}
           ASSET_ID: ${{ inputs.asset_id }}
-          EXPECTED_SHA256: ${{ inputs.sha256 || 'e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9' }}
+          EXPECTED_SHA256: ${{ inputs.sha256 || 'e616667f9a5d0aee0fcdf4c19a7097d06b14d04ad47ec1353558c4369ae4f29e' }}
         run: |
           if [ -n "$ASSET_ID" ]; then
             gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" -H "Accept: application/octet-stream" > wp-backup-verify.phar
@@ -87,10 +87,7 @@ jobs:
           test "$code" -eq 1
           echo "$output" | grep -q "Result: FAIL"
 
-      # ZIP64 reading shipped after v0.2.0, so this step runs on manual
-      # checks of newer releases until the pinned asset moves past it.
       - name: Verify the healthy ZIP64 dummy set, expect PASS and exit 0
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set +e
           output="$(php wp-backup-verify.phar verify zip64-backups)"
