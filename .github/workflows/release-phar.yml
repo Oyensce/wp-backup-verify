@@ -18,6 +18,10 @@ on:
         description: Expected SHA-256 of wp-backup-verify.phar
         required: true
         default: e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9
+      asset_id:
+        description: Draft release asset id (drafts have no tag yet)
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -41,9 +45,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || 'v0.2.0' }}
+          ASSET_ID: ${{ inputs.asset_id }}
           EXPECTED_SHA256: ${{ inputs.sha256 || 'e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9' }}
         run: |
-          gh release download "$TAG" --pattern wp-backup-verify.phar --clobber
+          if [ -n "$ASSET_ID" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" -H "Accept: application/octet-stream" > wp-backup-verify.phar
+          else
+            gh release download "$TAG" --pattern wp-backup-verify.phar --clobber
+          fi
           echo "$EXPECTED_SHA256  wp-backup-verify.phar" | sha256sum -c -
           php wp-backup-verify.phar --version
           php wp-backup-verify.phar --help
