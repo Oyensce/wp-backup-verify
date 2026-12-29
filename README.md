@@ -3,12 +3,16 @@
 <p align="center">Checks whether a WordPress backup set is complete and undamaged, and can drill-restore it into throwaway Docker containers.</p>
 
 <p align="center">
-  ![PHP](https://img.shields.io/badge/PHP-8.3%2B-777bb4?style=flat) ![License](https://img.shields.io/badge/license-MIT-green?style=flat) ![Status](https://img.shields.io/badge/status-private%20preview-orange?style=flat)
+  <a href="https://www.php.net"><img alt="PHP 8.3+" src="https://img.shields.io/badge/PHP-8.3%2B-777bb4?style=flat"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat"></a>
+  <img alt="Status: private preview" src="https://img.shields.io/badge/status-private%20preview-orange?style=flat">
 </p>
 
-| <img src="docs/assets/php.svg" alt="PHP logo" width="44" height="44"> | <img src="docs/assets/wordpress.svg" alt="WordPress logo" width="44" height="44"> | <img src="docs/assets/composer.svg" alt="Composer logo" width="44" height="44"> | <img src="docs/assets/docker.svg" alt="Docker logo" width="44" height="44"> | <img src="docs/assets/mysql.svg" alt="MySQL logo" width="44" height="44"> | <img src="docs/assets/mariadb.svg" alt="MariaDB logo" width="44" height="44"> | <img src="docs/assets/github-actions.svg" alt="GitHub Actions logo" width="44" height="44"> |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **PHP** | **WordPress** | **Composer** | **Docker** | **MySQL** | **MariaDB** | **GitHub Actions** |
+<p align="center">
+  <img src="docs/assets/php.svg" alt="PHP logo" title="PHP" width="44" height="44" hspace="10"> <img src="docs/assets/wordpress.svg" alt="WordPress logo" title="WordPress" width="44" height="44" hspace="10"> <img src="docs/assets/composer.svg" alt="Composer logo" title="Composer" width="44" height="44" hspace="10"> <img src="docs/assets/docker.svg" alt="Docker logo" title="Docker" width="44" height="44" hspace="10"> <img src="docs/assets/mysql.svg" alt="MySQL logo" title="MySQL" width="44" height="44" hspace="10"> <img src="docs/assets/mariadb.svg" alt="MariaDB logo" title="MariaDB" width="44" height="44" hspace="10"> <img src="docs/assets/github-actions.svg" alt="GitHub Actions logo" title="GitHub Actions" width="44" height="44" hspace="10">
+</p>
+
+<p align="center"><sub>PHP &middot; WordPress &middot; Composer &middot; Docker &middot; MySQL &middot; MariaDB &middot; GitHub Actions</sub></p>
 
 ## Example
 
