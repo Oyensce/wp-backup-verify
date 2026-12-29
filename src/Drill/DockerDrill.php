@@ -21,6 +21,10 @@ final class DockerDrill
 {
     public const WORDPRESS_IMAGE = 'wordpress:php8.3-apache';
     public const MYSQL_IMAGE = 'mysql:8.4';
+    // Pinned WP-CLI image (digest at pin time:
+    // sha256:50ab25a2d8495c847057edad73787e26b8246c984d238090efe0cc001e93897c),
+    // matching the php8.3 web image, so a drill result is reproducible.
+    public const WP_CLI_IMAGE = 'wordpress:cli-3.0.1-php8.3';
 
     public function __construct(private readonly ProcessRunner $runner = new SystemProcessRunner()) {}
 
@@ -32,7 +36,7 @@ final class DockerDrill
             // drill containers themselves only get the internal network.
             ['docker', 'pull', $dbImage],
             ['docker', 'pull', self::WORDPRESS_IMAGE],
-            ['docker', 'pull', 'wordpress:cli'],
+            ['docker', 'pull', self::WP_CLI_IMAGE],
             ['docker', 'network', 'create', '--internal', 'wp-backup-verify-' . $suffix],
             ['docker', 'run', '-d', '--name', 'wp-backup-verify-db-' . $suffix,
                 '--network', 'wp-backup-verify-' . $suffix,
@@ -47,6 +51,42 @@ final class DockerDrill
                 '-v', $workDir . '/wp-config.php:/var/www/html/wp-config.php:ro',
                 self::WORDPRESS_IMAGE],
         ];
+    }
+
+    /**
+     * Decide DRL007 from the WP-CLI pull and run results.
+     *
+     * A pull failure is UNKNOWN, never PASS, and names the image. Only a
+     * `wp core is-installed` exit code of 0 is PASS; anything else the
+     * command ran and reported is FAIL.
+     *
+     * @param array{exitCode: int, stdout: string, stderr: string}|null $result
+     * @return array{status: Status, detail: string}
+     */
+    public static function wpCliOutcome(?string $pullError, ?array $result): array
+    {
+        if ($pullError !== null) {
+            return ['status' => Status::Unknown, 'detail' => 'WP-CLI image ' . self::WP_CLI_IMAGE
+                . ' could not be pulled; installation readability is unproven'
+                . ($pullError === '' ? '' : ': ' . $pullError)];
+        }
+        if ($result === null) {
+            return ['status' => Status::Unknown, 'detail' => 'WP-CLI image ' . self::WP_CLI_IMAGE
+                . ' was not run; installation readability is unproven'];
+        }
+        if ($result['exitCode'] === 0) {
+            return ['status' => Status::Pass, 'detail' => 'WP-CLI (' . self::WP_CLI_IMAGE
+                . ') reads the installation and reports it installed'];
+        }
+        if (str_contains($result['stderr'], 'Unable to find image')
+            || str_contains($result['stderr'], 'pull access denied')) {
+            return ['status' => Status::Unknown, 'detail' => 'WP-CLI image ' . self::WP_CLI_IMAGE
+                . ' could not be pulled; installation readability is unproven: '
+                . trim(substr($result['stderr'], 0, 300))];
+        }
+
+        return ['status' => Status::Fail, 'detail' => 'WP-CLI cannot read the installation: '
+            . trim(substr($result['stderr'] . $result['stdout'], 0, 300))];
     }
 
     public function drill(string $folder): CheckReport
@@ -76,9 +116,18 @@ final class DockerDrill
             $report->rule('DRL006', Status::Pass, $extracted . ' files extracted into the drill folder');
             $this->writeDrillConfig($workDir, $suffix);
             $report->rule('DRL002', Status::Pass, 'temporary wp-config created with drill-only credentials, cron and mail off');
+            $wpCliPullError = null;
             foreach (self::plan($suffix, $workDir, $dbImage) as $command) {
                 $result = $this->runner->run($command, null, 300);
                 if ($result['exitCode'] !== 0) {
+                    // A failed WP-CLI pull must not abort the drill: the
+                    // rest of the restore can still be proven, and DRL007
+                    // reports UNKNOWN naming the image that could not be
+                    // pulled. Any other plan failure still aborts.
+                    if ($command === ['docker', 'pull', self::WP_CLI_IMAGE]) {
+                        $wpCliPullError = trim(substr($result['stderr'] . $result['stdout'], 0, 300));
+                        continue;
+                    }
                     $report->rule('DRL001', Status::Fail, 'could not start drill containers: ' . trim(substr($result['stderr'], 0, 300)));
                     $this->finishDrill($report, $suffix, $workDir, $started);
 
@@ -111,7 +160,7 @@ final class DockerDrill
                 return $report;
             }
             $this->countRule($report, $suffix, $set);
-            $this->probeRules($report, $suffix, $set, $workDir);
+            $this->probeRules($report, $suffix, $set, $workDir, $wpCliPullError);
             $report->notChecked('outgoing email and cron: disabled in the drill by design');
             $report->notChecked('whether plugins behave correctly beyond loading and the homepage answering');
             $this->finishDrill($report, $suffix, $workDir, $started);
@@ -181,8 +230,13 @@ final class DockerDrill
         );
     }
 
-    private function probeRules(CheckReport $report, string $suffix, UpdraftPlusSet $set, string $workDir): void
-    {
+    private function probeRules(
+        CheckReport $report,
+        string $suffix,
+        UpdraftPlusSet $set,
+        string $workDir,
+        ?string $wpCliPullError = null,
+    ): void {
         $home = $this->probe($suffix, '/');
         $homeOk = $home !== null && $home['code'] >= 200 && $home['code'] < 400 && !$home['dbError'];
         $report->rule(
@@ -235,23 +289,22 @@ final class DockerDrill
             $fatal ? 'PHP fatal errors in the web container log' : 'no PHP fatal errors in the web container log'
         );
 
-        // The web image has no WP-CLI; the official cli image reads the
-        // same extracted copy on the same internal network.
-        $wpCli = $this->runner->run(
-            ['docker', 'run', '--rm', '--network', 'wp-backup-verify-' . $suffix,
-                '--volumes-from', 'wp-backup-verify-web-' . $suffix,
-                'wordpress:cli', 'wp', 'core', 'is-installed'],
-            null,
-            300,
-        );
-        if ($wpCli['exitCode'] === 0) {
-            $report->rule('DRL007', Status::Pass, 'WP-CLI reads the installation and reports it installed');
-        } elseif (str_contains($wpCli['stderr'], 'Unable to find image') || str_contains($wpCli['stderr'], 'pull access denied')) {
-            $report->rule('DRL007', Status::Unknown, 'WP-CLI image could not be pulled; installation readability is unproven');
-        } else {
-            $report->rule('DRL007', Status::Fail, 'WP-CLI cannot read the installation: '
-                . trim(substr($wpCli['stderr'] . $wpCli['stdout'], 0, 300)));
+        // The web image has no WP-CLI; the pinned official cli image reads
+        // the same extracted copy on the same internal network. It is
+        // pulled before the network is created; --pull=never keeps the
+        // probe itself off the internet, and a failed pull is UNKNOWN.
+        $wpCli = null;
+        if ($wpCliPullError === null) {
+            $wpCli = $this->runner->run(
+                ['docker', 'run', '--rm', '--pull=never', '--network', 'wp-backup-verify-' . $suffix,
+                    '--volumes-from', 'wp-backup-verify-web-' . $suffix,
+                    self::WP_CLI_IMAGE, 'wp', 'core', 'is-installed'],
+                null,
+                300,
+            );
         }
+        $outcome = self::wpCliOutcome($wpCliPullError, $wpCli);
+        $report->rule('DRL007', $outcome['status'], $outcome['detail']);
 
         $report->rule(
             'DRL015',

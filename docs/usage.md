@@ -25,7 +25,10 @@ WP_BACKUP_VERIFY_DB_IMAGE=mariadb:11.4 php wp-backup-verify.phar drill ./backups
 Needs Docker. The set is verified first; a FAIL set is not drilled. The
 extracted copy, containers, and network are deleted afterwards, and cleanup
 is itself a rule (DRL018). The drill site has no internet, and mail, cron,
-and external requests are disabled.
+and external requests are disabled. DRL007 runs WP-CLI from the pinned
+`wordpress:cli-3.0.1-php8.3` image, pulled before the internal network is
+created; if that image cannot be pulled, DRL007 reports UNKNOWN naming the
+image and the rest of the drill still runs.
 
 ## Other commands
 

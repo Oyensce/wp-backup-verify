@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- DRL007 runs WP-CLI from the pinned `wordpress:cli-3.0.1-php8.3` image.
+  A failed pull of that image reports DRL007 UNKNOWN naming the image
+  instead of aborting the drill; CI asserts DRL007 PASS on the healthy
+  dummy set and DRL007 FAIL on a broken installation, on MySQL and
+  MariaDB.
 - ZIP64 archives are read: ZIP64 extra fields and the ZIP64
   end-of-central-directory record are parsed within the existing
   entry-count and size limits. Damaged, multi-disk, or over-limit ZIP64
