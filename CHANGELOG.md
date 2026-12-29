@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `rules <unknown-group>` is bad input: it prints an error naming the valid
+  groups to stderr and exits 2, instead of printing nothing and exiting 0.
+
 - ZIP64 archives are read: ZIP64 extra fields and the ZIP64
   end-of-central-directory record are parsed within the existing
   entry-count and size limits. Damaged, multi-disk, or over-limit ZIP64
