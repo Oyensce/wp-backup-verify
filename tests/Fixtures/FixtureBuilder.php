@@ -90,6 +90,22 @@ final class FixtureBuilder
         return $folder;
     }
 
+    /**
+     * A set that verifies cleanly but cannot run: the active dummy plugin
+     * parses and carries a valid header, yet throws as soon as WordPress
+     * loads it, so WP-CLI cannot read the installation in the drill:
+     * `wp core is-installed` alone would miss this, `wp eval` does not.
+     */
+    public static function brokenInstallationSet(string $folder): string
+    {
+        self::healthySet($folder);
+        self::zip($folder . '/' . self::PREFIX . '-plugins.zip', ['dummy-plugin/dummy-plugin.php' =>
+            "<?php\n/**\n * Plugin Name: Dummy Plugin\n * Version: 1.0.0\n * Requires PHP: 8.0\n */\n"
+            . "throw new RuntimeException('dummy broken plugin');\n"]);
+
+        return $folder;
+    }
+
     public static function truncatedArchiveSet(string $folder): string
     {
         self::healthySet($folder);

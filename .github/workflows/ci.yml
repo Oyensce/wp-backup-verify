@@ -79,4 +79,22 @@ jobs:
         run: |
           php -d phar.readonly=0 tools/build-phar.php wp-backup-verify.phar
           php -r 'require "vendor/autoload.php"; Oyensce\WpBackupVerify\Tests\Fixtures\FixtureBuilder::healthySet("demo-backups");'
-          php wp-backup-verify.phar drill demo-backups
+          if ! php wp-backup-verify.phar drill demo-backups > drill-healthy.txt 2>&1; then
+            cat drill-healthy.txt
+            echo "healthy dummy drill unexpectedly failed"
+            exit 1
+          fi
+          cat drill-healthy.txt
+          grep -F '[PASS] DRL007' drill-healthy.txt
+      - name: Drill a broken installation and require DRL007 FAIL
+        env:
+          WP_BACKUP_VERIFY_DB_IMAGE: ${{ matrix.db-image }}
+        run: |
+          php -r 'require "vendor/autoload.php"; Oyensce\WpBackupVerify\Tests\Fixtures\FixtureBuilder::brokenInstallationSet("broken-backups");'
+          if php wp-backup-verify.phar drill broken-backups > drill-broken.txt 2>&1; then
+            cat drill-broken.txt
+            echo "broken installation drill unexpectedly passed"
+            exit 1
+          fi
+          cat drill-broken.txt
+          grep -F '[FAIL] DRL007' drill-broken.txt

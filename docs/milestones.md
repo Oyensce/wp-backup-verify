@@ -68,10 +68,17 @@ probes homepage, login, REST API, upgrade page, uploads path, PHP fatal
 errors in the container log, theme asset references, outgoing access from
 inside the web container, table count after import, and cleanup verified
 after removal. CI drills against both MySQL 8.4 and MariaDB 11.4
-(WP_BACKUP_VERIFY_DB_IMAGE selects the database image).
+(WP_BACKUP_VERIFY_DB_IMAGE selects the database image), asserts DRL007
+PASS on the healthy dummy set on both, and asserts DRL007 FAIL on a
+broken-installation dummy set whose active plugin throws when loaded.
 
-Limits: WP-CLI is not in the WordPress image, so DRL007 reports UNKNOWN
-unless a future image carries it. DRL016 reports UNKNOWN when the homepage
+Limits: WP-CLI is not in the WordPress web image, so DRL007 runs
+`wp core is-installed` and `wp eval` in the pinned `wordpress:cli-3.0.1-php8.3` image
+sharing the web container volumes on the internal network. PASS means
+WP-CLI read the installation and reported it installed; a broken
+installation is FAIL; if the pinned image cannot be pulled, DRL007 is
+UNKNOWN and names the image, and the rest of the drill still runs.
+DRL016 reports UNKNOWN when the homepage
 does not reference theme assets. DRL005 counts tables after import; it does
 not compare every row count against the dump. Homepage redirects count as
 answering; the exact code is in the evidence.
@@ -92,8 +99,9 @@ keys rejected. Guides for adding a format and a rule, a documented JSON
 schema, and an example config.
 
 All 103 catalog rules are implemented, with the stated limits: SQL024 and
-ENV rules decide only with the data they need, DRL007 is UNKNOWN without
-WP-CLI in the image, ARC011 needs ext-zip to test a password.
+ENV rules decide only with the data they need, DRL007 is UNKNOWN when the
+pinned WP-CLI image cannot be pulled, ARC011 needs ext-zip to test a
+password.
 
 Memory: verifying a set with a 16 MiB incompressible upload entry keeps the
 process peak within the test bound; archive and dump reading are streaming
