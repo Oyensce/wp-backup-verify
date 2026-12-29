@@ -1,8 +1,3 @@
-<p align="center">
-  <img src="docs/assets/logo.svg#gh-light-mode-only" alt="wp-backup-verify logo" width="88" height="88">
-  <img src="docs/assets/logo-dark.svg#gh-dark-mode-only" alt="wp-backup-verify logo" width="88" height="88">
-</p>
-
 <h1 align="center">wp-backup-verify</h1>
 
 <p align="center">Checks whether a WordPress backup set is complete and undamaged, and can drill-restore it into throwaway Docker containers.</p>
