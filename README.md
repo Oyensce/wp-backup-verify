@@ -178,7 +178,9 @@ Treat UNKNOWN as not verified in scripts.
 ## Known limits
 
 - Only UpdraftPlus sets are verified. Other formats report UNKNOWN.
-- ZIP64 archives are reported as FAIL (ARC013) instead of being read.
+- ZIP64 archives are read within the same entry-count and size limits as
+  other archives. A damaged ZIP64 archive, a multi-disk archive, or one
+  beyond those limits reports FAIL (ARC013).
 - The contents of encrypted entries are not verified, even with a correct password. Only the password itself is checked.
 - Drill proves the database imports and the site answers inside the container. It does not prove plugins behave correctly beyond that.
 - Backup age is not judged. A complete backup from last year still passes `verify`; check the date yourself, or use `compare` against a newer set.

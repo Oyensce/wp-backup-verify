@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- ZIP64 archives are read: ZIP64 extra fields and the ZIP64
+  end-of-central-directory record are parsed within the existing
+  entry-count and size limits. Damaged, multi-disk, or over-limit ZIP64
+  still reports ARC013 FAIL.
+
 ## 0.2.0
 
 - Rule engine with 103 catalogued rules (SET, ARC, SEC, SQL, FILE, ENV, DRL),

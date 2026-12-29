@@ -128,6 +128,50 @@ final class RuleFindingsTest extends TestCase
         }
     }
 
+    public function testZip64Archives(): void
+    {
+        // Healthy ZIP64: extra-field sizes and offset, CRC checked.
+        DamageGenerator::zip64Uploads($this->folder);
+        $report = (new Verifier())->verifyFolder($this->folder);
+        self::assertSame(Status::Pass, $this->finding($report, 'ARC013'));
+        self::assertSame(Status::Pass, $this->finding($report, 'ARC004'));
+        self::assertSame(Status::Pass, $report->status());
+
+        $zip = ZipReader::open($this->folder . '/' . FixtureBuilder::PREFIX . '-uploads.zip');
+        self::assertCount(1, $zip->entries());
+        $entry = $zip->entries()[0];
+        self::assertSame('2026/01/photo.txt', $entry->name);
+        self::assertSame(strlen(str_repeat("dummy zip64 upload\n", 40)), $entry->uncompressedBytes);
+        self::assertSame(0, $entry->localOffset);
+        $content = '';
+        $zip->readEntry($entry, static function (string $chunk) use (&$content): void {
+            $content .= $chunk;
+        }, 1048576);
+        self::assertSame(str_repeat("dummy zip64 upload\n", 40), $content);
+
+        // Healthy ZIP64 end record behind a saturated classic end record.
+        DamageGenerator::healthy($this->folder);
+        DamageGenerator::zip64EndRecord($this->folder);
+        $report = (new Verifier())->verifyFolder($this->folder);
+        self::assertSame(Status::Pass, $this->finding($report, 'ARC013'));
+        self::assertSame(Status::Pass, $report->status());
+
+        // Damaged ZIP64 never passes.
+        $cases = [
+            ['zip64TruncatedExtra', 'ARC013'],
+            ['zip64MissingEndRecord', 'ARC013'],
+            ['zip64BeyondLimit', 'SEC005'],
+            ['zip64CrcDamage', 'ARC004'],
+        ];
+        foreach ($cases as [$method, $ruleId]) {
+            DamageGenerator::healthy($this->folder);
+            DamageGenerator::$method($this->folder);
+            $report = (new Verifier())->verifyFolder($this->folder);
+            self::assertSame(Status::Fail, $this->finding($report, $ruleId), $ruleId . ' via ' . $method);
+            self::assertSame(Status::Fail, $report->status(), $ruleId . ' via ' . $method);
+        }
+    }
+
     public function testSecurityRules(): void
     {
         $cases = [
