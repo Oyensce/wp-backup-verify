@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://www.php.net"><img alt="PHP 8.3+" src="https://img.shields.io/badge/PHP-8.3%2B-777bb4?style=flat"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat"></a>
-  <img alt="Status: private preview" src="https://img.shields.io/badge/status-private%20preview-orange?style=flat">
+  <img alt="Status: preview" src="https://img.shields.io/badge/status-preview-orange?style=flat">
 </p>
 
 <p align="center">
