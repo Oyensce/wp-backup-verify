@@ -48,27 +48,28 @@ Exit code was 0. A damaged set exits 1, an unknown format exits 3.
 
 ## Installation
 
-Requirements: PHP 8.3 or newer with ext-json and ext-zlib. ext-zip only for `--password-file`. Docker only for `drill`. Run `doctor` to check the machine.
+Requirements: PHP 8.3 or newer with ext-json and ext-zlib. ext-zip only for `--password-file`. Docker only for `drill`. Composer only for installing from source. Run `doctor` to check the machine.
 
 Download the PHAR from the [v0.2.0 release](https://github.com/Oyensce/wp-backup-verify/releases/tag/v0.2.0) (preview):
 
 ```bash
-curl -LO https://github.com/Oyensce/wp-backup-verify/releases/download/v0.2.0/wp-backup-verify.phar
+curl -fLO https://github.com/Oyensce/wp-backup-verify/releases/download/v0.2.0/wp-backup-verify.phar
+echo "e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9  wp-backup-verify.phar" | sha256sum -c -
 php wp-backup-verify.phar --help
 ```
 
-SHA-256: `e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9`
+The checksum command prints `wp-backup-verify.phar: OK`. On macOS, run `shasum -a 256 wp-backup-verify.phar` and compare the result with `e7d2fab609b79a6c9c6f61fcab27630b55f54764886927db0890ce37e92b8fd9`.
 
 From source:
 
 ```bash
-git clone <this-repository>
+git clone https://github.com/Oyensce/wp-backup-verify.git
 cd wp-backup-verify
 composer install --no-dev
 php bin/wp-backup-verify --help
 ```
 
-As a single PHAR file, built from the clone:
+As a single PHAR file, built from inside the clone folder:
 
 ```bash
 php -d phar.readonly=0 tools/build-phar.php wp-backup-verify.phar
@@ -79,13 +80,15 @@ The PHAR needs no Composer packages at runtime. Relative paths resolve from the 
 
 ## Quick start
 
+Replace `path/to/backups` with the folder holding your backup set. The `drill` command needs Docker running; `verify` runs without Docker.
+
 ```bash
-php wp-backup-verify.phar verify <backup-folder>
-php wp-backup-verify.phar drill <backup-folder>
-php wp-backup-verify.phar list <backup-folder>
-php wp-backup-verify.phar inspect <backup-folder>
-php wp-backup-verify.phar compare <folder-a> <folder-b>
-php wp-backup-verify.phar report <backup-folder> --output=report.html
+php wp-backup-verify.phar verify path/to/backups
+php wp-backup-verify.phar drill path/to/backups
+php wp-backup-verify.phar list path/to/backups
+php wp-backup-verify.phar inspect path/to/backups
+php wp-backup-verify.phar compare path/to/backups-a path/to/backups-b
+php wp-backup-verify.phar report path/to/backups --output=report.html
 php wp-backup-verify.phar rules
 php wp-backup-verify.phar explain SET001
 php wp-backup-verify.phar doctor
