@@ -1,6 +1,6 @@
 # Troubleshooting
 
-**UNKNOWN, another backup format.** Only UpdraftPlus sets are verified in this version. `.wpress` and `.daf` files are recognized and reported, not guessed at.
+**UNKNOWN, another backup format.** UpdraftPlus sets and All-in-One WP Migration `.wpress` archives are verified. `.daf` files are recognized and reported as UNKNOWN, not guessed at.
 
 **FAIL, missing component files.** Download every part of the set, including split parts such as `-uploads2.zip`, into one folder. Do not rename files.
 

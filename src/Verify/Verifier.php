@@ -35,6 +35,15 @@ final class Verifier
         $scan = (new SetDiscovery())->scan($folder);
         $set = $scan['sets'] === [] ? null : $scan['sets'][array_key_last($scan['sets'])];
         if ($set === null) {
+            $wpress = array_values(array_filter(
+                $scan['foreignFiles'],
+                static fn(string $name): bool => str_ends_with($name, '.wpress')
+            ));
+            if ($wpress !== []) {
+                sort($wpress);
+
+                return (new WpressVerifier())->verify($folder . '/' . $wpress[array_key_last($wpress)]);
+            }
             $report = new CheckReport('unknown', basename($folder));
             $this->foreignFindings($report, $folder, $scan['foreignFiles']);
             $report->notChecked('everything: the format is not verified by this version');

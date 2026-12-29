@@ -109,7 +109,7 @@ Not checked by `verify`: whether the restored site actually runs. That is the dr
 
 ### Supported formats
 
-UpdraftPlus backup sets. Duplicator and All-in-One WP Migration sets are recognized and reported as UNKNOWN; they are not verified in this version. An unrecognized folder is also UNKNOWN, never PASS.
+UpdraftPlus backup sets and All-in-One WP Migration `.wpress` archives. Duplicator sets are recognized and reported as UNKNOWN; they are not verified in this version. An unrecognized folder is also UNKNOWN, never PASS.
 
 ## Options
 
@@ -180,7 +180,7 @@ Treat UNKNOWN as not verified in scripts.
 
 ## Known limits
 
-- Only UpdraftPlus sets are verified. Other formats report UNKNOWN.
+- UpdraftPlus sets and All-in-One WP Migration `.wpress` archives are verified at the verify level; drill supports UpdraftPlus only. Duplicator reports UNKNOWN.
 - ZIP64 archives are read within the same entry-count and size limits as
   other archives. A damaged ZIP64 archive, a multi-disk archive, or one
   beyond those limits reports FAIL (ARC013).
