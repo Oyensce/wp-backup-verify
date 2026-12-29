@@ -23,8 +23,9 @@ skill; this file is the short version that applies to every change here.
   Real brand logos only; badges are plain HTML.
 - Branch names: `fix/...`, `feat/...`, `docs/...`, `refactor/...`, lowercase
   with hyphens, no dates. Commit messages are short imperative sentences.
-- Maximum 3 merges per day (Asia/Bangkok) across the owner's repositories;
-  count the day's merges before merging. After merging, check main CI is green.
+- No daily merge limit (the owner revoked it on 2026-12-29). Merge only
+  finished pull requests with green CI and a re-read diff, one at a time,
+  checking main CI is green between merges. Never add merges for badges.
 - Without the owner's permission: no posting or commenting on other people's
   repositories, no new release, no visibility or settings change, no fake
   co-authors, no star trading.
